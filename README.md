@@ -1,3 +1,7 @@
 # Kostapp
 
-Webapp til iPhone. Hele appen ligger i `index.html`.
+Webapp til iPhone: kalorier og protein, ugeplan, indkøbsliste og opskrifter. Alle brugerdata gemmes kun på telefonen.
+
+- `index.html`, `style.css`, `app.js`: selve appen
+- `data.js`: madvarer og opskrifter fra start
+- `sw.js`: gør, at appen virker uden internet

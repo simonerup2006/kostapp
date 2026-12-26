@@ -1,0 +1,51 @@
+// Startdata. Næring er pr. 100 g (rå/tør vare, som den købes). Priser er cirka-priser, som brugeren selv retter.
+// [id, navn, kcal, protein, portion i g, pakke i g, pris i kr., favorit, g pr. stk.]
+const START_FOODS = [
+  ['havre', 'Havregryn', 370, 13, 80, 1000, 12, 1],
+  ['skyr', 'Skyr naturel', 62, 11, 250, 1000, 22, 1],
+  ['maelk', 'Sødmælk', 63, 3.4, 250, 1000, 12, 1],
+  ['aeg', 'Æg', 137, 12.5, 110, 550, 25, 1, 55],
+  ['banan', 'Banan', 90, 1.1, 120, 120, 2.5, 1, 120],
+  ['rugbrod', 'Rugbrød', 215, 6, 100, 950, 18, 1],
+  ['peanut', 'Peanutbutter', 610, 25, 30, 350, 22, 1],
+  ['hytteost', 'Hytteost', 90, 12.5, 150, 450, 18, 0],
+  ['ost', 'Revet ost', 330, 26, 30, 200, 20, 0],
+  ['kylling', 'Kyllingebryst', 106, 23, 150, 900, 70, 0],
+  ['okse', 'Hakket oksekød, 8-12 %', 175, 20, 125, 400, 40, 0],
+  ['svin', 'Hakket svinekød, 8-12 %', 165, 20, 125, 400, 30, 0],
+  ['tun', 'Tun i vand, drænet', 110, 25, 120, 120, 11, 0],
+  ['makrel', 'Makrel i tomat', 190, 11, 60, 125, 12, 0],
+  ['linser', 'Røde linser, tørrede', 345, 24, 75, 500, 14, 0],
+  ['kidney', 'Kidneybønner, drænet', 110, 7.5, 120, 240, 7, 0],
+  ['kikaert', 'Kikærter, drænet', 120, 7, 120, 240, 7, 0],
+  ['ris', 'Ris, tørre', 350, 7, 90, 1000, 15, 0],
+  ['pasta', 'Pasta, tør', 355, 12, 100, 1000, 14, 0],
+  ['kartofler', 'Kartofler', 80, 2, 250, 1000, 12, 0],
+  ['gront', 'Frosne grøntsager', 40, 2.5, 150, 900, 18, 0],
+  ['tomat', 'Hakkede tomater', 22, 1.2, 200, 400, 6, 0],
+  ['log', 'Løg', 40, 1.1, 100, 1000, 10, 0],
+  ['kokos', 'Kokosmælk', 170, 1.5, 100, 400, 10, 0],
+  ['olie', 'Rapsolie', 885, 0, 10, 1000, 22, 0],
+  ['whey', 'Proteinpulver', 385, 76, 30, 1000, 200, 0],
+].map(([id, name, kcal, protein, portion, pack, price, fav, piece]) =>
+  ({ id, name, kcal, protein, portion, pack, price, fav: !!fav, piece: piece || null }));
+
+const START_RECIPES = [
+  ['r-oats', 'Overnight oats', 1, 1, { havre: 80, skyr: 150, maelk: 200, banan: 120, peanut: 20 },
+    'Rør havregryn, skyr og mælk sammen i en bøtte.\nStil den i køleskabet natten over.\nTop med banan og peanutbutter.'],
+  ['r-shake', 'Havreshake', 1, 1, { maelk: 400, havre: 60, banan: 120, peanut: 30 },
+    'Blend det hele, til det er glat.'],
+  ['r-chili', 'Chili con carne', 4, 1, { okse: 400, kidney: 480, tomat: 800, log: 200, ris: 360, olie: 15 },
+    'Svits hakket løg i olie, og brun kødet.\nTilsæt tomater, bønner, chili, spidskommen og salt.\nLad det simre i 25 minutter.\nServér med kogte ris.'],
+  ['r-dahl', 'Linsedahl', 4, 1, { linser: 350, kokos: 400, tomat: 400, log: 200, ris: 360, olie: 15 },
+    'Svits hakket løg og karry i olie.\nTilsæt skyllede linser, tomater, kokosmælk og 5 dl vand.\nLad det simre i 20 minutter, og smag til med salt.\nServér med kogte ris.'],
+  ['r-kodsovs', 'Pasta med kødsovs', 4, 0, { svin: 400, linser: 100, tomat: 800, log: 200, pasta: 400, olie: 15 },
+    'Svits løg, og brun kødet.\nTilsæt linser, tomater og 2 dl vand. Lad det simre i 25 minutter.\nKog pastaen, og vend det sammen.'],
+  ['r-kylling', 'Kylling med ris og grønt', 4, 0, { kylling: 600, ris: 400, gront: 600, olie: 30 },
+    'Skær kyllingen i tern, og steg den helt igennem i olie.\nTilsæt grøntsagerne, og steg dem varme.\nSmag til med soja, og servér med kogte ris.'],
+  ['r-tunpasta', 'Tunpasta', 2, 0, { pasta: 220, tun: 240, tomat: 400, ost: 60, log: 100, olie: 10 },
+    'Svits løg i olie, tilsæt tomater, og lad det simre i 10 minutter.\nVend tun og kogt pasta i.\nDrys med ost.'],
+  ['r-aegmad', 'Rugbrød med æg og hytteost', 1, 0, { rugbrod: 100, aeg: 110, hytteost: 100 },
+    'Kog æggene i 8 minutter.\nFordel hytteost på brødet, og læg æg i skiver på toppen.'],
+].map(([id, name, portions, fav, items, steps]) =>
+  ({ id, name, portions, fav: !!fav, steps, items: Object.entries(items).map(([food, g]) => ({ food, g })) }));
