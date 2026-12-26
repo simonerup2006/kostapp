@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kostapp">
+<title>Kostapp</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7f4; --card: #fff; --text: #1d241c; --muted: #5d685b; --accent: #2f6b3a; --on-accent: #fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121512; --card: #1d221d; --text: #edf1eb; --muted: #a3aea0; --accent: #8fce9a; --on-accent: #10210f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.5 system-ui, sans-serif;
+         padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+  main { max-width: 480px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 30px; }
+  p { margin: 0 0 20px; color: var(--muted); }
+  section { background: var(--card); border-radius: 14px; padding: 18px; }
+  label { display: block; font-weight: 600; margin-bottom: 8px; }
+  input { width: 100%; padding: 12px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--muted); border-radius: 10px; }
+  button { width: 100%; margin-top: 12px; padding: 13px; font: inherit; font-weight: 600; color: var(--on-accent); background: var(--accent); border: 0; border-radius: 10px; }
+  output { display: block; margin-top: 14px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kostapp</h1>
+  <p>Testside: Skriv noget, gem det, luk siden helt, og åbn den igen.</p>
+  <section>
+    <label for="note">Din test</label>
+    <input id="note" autocomplete="off">
+    <button id="save" type="button">Gem</button>
+    <output id="status">JavaScript virker ikke her.</output>
+  </section>
+</main>
+<script>
+  const KEY = 'kostapp.test';
+  const status = document.getElementById('status');
+  const note = document.getElementById('note');
+
+  function show() {
+    try {
+      const saved = localStorage.getItem(KEY);
+      status.textContent = saved ? 'Husket: ' + saved : 'Intet gemt endnu.';
+    } catch {
+      status.textContent = 'Data kan ikke gemmes her.';
+    }
+  }
+
+  document.getElementById('save').addEventListener('click', () => {
+    const value = note.value.trim();
+    if (!value) { status.textContent = 'Skriv noget først.'; return; }
+    try {
+      localStorage.setItem(KEY, value);
+      note.value = '';
+      show();
+    } catch {
+      status.textContent = 'Data kan ikke gemmes her.';
+    }
+  });
+
+  show();
+</script>
+</body>
+</html>
