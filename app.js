@@ -63,19 +63,40 @@ const grams = (f, g) => f.piece ? `${nf(g / f.piece, 1)} stk.` : `${nf(g)} g`;
 const all = () => [...S.recipes.map(x => ({ type: 'recipe', x })), ...S.foods.map(x => ({ type: 'food', x }))];
 const facts = u => `${nf(u.kcal)} kcal · ${nf(u.protein)} g protein`;
 
+/* ---------- Madikoner ---------- */
+// Første match vinder. [ord i navnet, ikon, farvegruppe]
+const ICONS = [
+  [/shake|smoothie/, '🥤', 'misc'], [/oats|grød/, '🥣', 'grain'], [/chili/, '🌶️', 'meat'], [/dahl|karry|curry/, '🍛', 'grain'],
+  [/pasta|lasagne|spag|nudl/, '🍝', 'meat'], [/burger/, '🍔', 'meat'], [/pizza/, '🍕', 'meat'], [/brød|bolle|toast/, '🍞', 'grain'],
+  [/kylling|kalkun/, '🍗', 'meat'], [/okse|bøf|kød(?!e)/, '🥩', 'meat'], [/svin|flæsk|bacon|skinke/, '🥓', 'meat'],
+  [/(^|[ ,])tun|laks|makrel|fisk|torsk/, '🐟', 'dairy'], [/(^|[ ,])æg/, '🥚', 'grain'], [/banan/, '🍌', 'grain'], [/æble/, '🍎', 'meat'], [/bær/, '🫐', 'misc'],
+  [/peanut|nød|mandl/, '🥜', 'grain'], [/kokos/, '🥥', 'dairy'], [/skyr|yoghurt|hytteost/, '🥣', 'dairy'], [/(^|[ ,])ost/, '🧀', 'grain'], [/mælk/, '🥛', 'dairy'],
+  [/linse|bønne|kikær/, '🫘', 'meat'], [/(^|[ ,])ris/, '🍚', 'dairy'], [/kartof/, '🥔', 'grain'], [/tomat/, '🍅', 'meat'], [/løg/, '🧅', 'misc'],
+  [/guler/, '🥕', 'grain'], [/grønt|grøntsag|salat|broccoli|spinat|ært/, '🥦', 'veg'], [/avocado/, '🥑', 'veg'], [/havre|mysli|müsli/, '🌾', 'grain'],
+  [/olie/, '🫒', 'veg'], [/smør/, '🧈', 'grain'], [/protein|whey/, '💪', 'misc'], [/kaffe/, '☕', 'grain'],
+];
+const look = name => { const n = String(name).toLowerCase(); return ICONS.find(([re]) => re.test(n)) || [0, '🍽️', 'misc']; };
+const icon = name => { const [, e, t] = look(name); return `<i class="ic t-${t}" aria-hidden="true">${e}</i>`; };
+
 /* ---------- Visning ---------- */
 let tab = 'today', day = today(), lastToday = today(), week = monday(today()), seg = 'recipe', sort = 'value', meSeg = 'trend';
 
 function render() {
+  document.body.dataset.tab = tab;
+  $('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--hero').trim();
   $('#view').innerHTML = { today: viewToday, plan: viewPlan, shop: viewShop, food: viewFood, me: viewMe }[tab]();
   for (const b of document.querySelectorAll('#tabs button')) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
 }
 
-function meter(label, value, goal, u, color) {
-  const left = goal - value;
-  const note = !goal ? '' : left > 0 ? `${nf(left)} ${u} tilbage` : 'Målet er nået';
-  return `<div class="meter" style="--c:var(--${color})"><div><span><strong>${nf(value)}</strong> ${goal ? `/ ${nf(goal)} ` : ''}${label}</span><small>${note}</small></div>
-    ${goal ? `<div class="track"><i style="width:${Math.min(100, value / goal * 100)}%"></i></div>` : ''}</div>`;
+let ringWas = {};
+function ring(key, value, goal, radius) {
+  const now = goal ? Math.min(100, value / goal * 100) : 0, was = ringWas[key] ?? 0;
+  ringWas[key] = now;
+  return `<circle class="track" cx="70" cy="70" r="${radius}"/>${now ? `<circle class="arc ${key}" cx="70" cy="70" r="${radius}" pathLength="100" stroke-dasharray="${now} 200" style="--from:${was}"/>` : ''}`;
+}
+function stat(key, value, goal, u, label) {
+  const left = Math.round(goal - value);
+  return `<div class="stat ${key}"><strong>${nf(value)}</strong><span>${goal ? `af ${nf(goal)} ` : ''}${label}</span>${goal ? `<small>${left > 0 ? `${nf(left)} ${u} tilbage` : 'Målet er nået 🎉'}</small>` : ''}</div>`;
 }
 
 function viewToday() {
@@ -83,33 +104,35 @@ function viewToday() {
   const goal = S.targets || {}, isToday = day === today();
   const planned = (S.plan[day] || []).filter(p => !log.some(e => e.plan === p.id));
   const favs = all().filter(i => i.x.fav);
-  return `<div class="head"><h1>${isToday ? 'I dag' : nice(day)}</h1><div>
+  return `<header class="hero"><div class="head"><h1>${isToday ? 'I dag' : nice(day)}</h1><div>
       <button class="arrow" data-act="day" data-n="-1" aria-label="Forrige dag">‹</button>
       <button class="arrow" data-act="day" data-n="1" aria-label="Næste dag">›</button></div></div>
+    <div class="today"><svg viewBox="0 0 140 140" aria-hidden="true">${ring('kcal', t.kcal, goal.kcal, 60)}${ring('protein', t.protein, goal.protein, 42)}</svg>
+      <div>${stat('kcal', t.kcal, goal.kcal, 'kcal', 'kcal')}${stat('protein', t.protein, goal.protein, 'g', 'g protein')}</div></div>
+    ${log.length && t.cost ? `<p class="cost">Dagens mad koster ${kr(t.cost)}</p>` : ''}
+    ${S.targets ? '' : '<button class="btn" data-act="goal">Beregn dit dagsmål</button>'}</header>
     ${isToday && backupDue() ? `<section class="card"><h3>Tid til en kopi</h3><p class="muted" style="margin-top:4px">${S.lastBackup ? `Det er ${between(S.lastBackup, today())} dage siden, du sidst gemte en.` : 'Du har ikke gemt en kopi endnu.'} Vælg Arkivér i Filer og derefter iCloud Drive.</p>
       <div class="two"><button class="btn" data-act="export">Gem en kopi</button><button class="btn alt" style="margin:0" data-act="snooze">I morgen</button></div></section>` : ''}
-    <section class="card">${meter('kcal', t.kcal, goal.kcal, 'kcal', 'kcal')}${meter('g protein', t.protein, goal.protein, 'g', 'protein')}
-      ${log.length && t.cost ? `<small style="display:block;margin-top:14px">Dagens mad koster ${kr(t.cost)}</small>` : ''}</section>
-    ${S.targets ? '' : '<button class="btn" data-act="goal">Beregn dit dagsmål</button>'}
-    ${planned.length ? `<h2>På planen</h2><div class="list">${planned.map(p => { const x = find(p.type, p.ref); return `<div class="line"><div class="row"><span>${esc(x.name)}<small>${p.slot} · ${facts(times(unit(p.type, x), p.amount))}</small></span></div><button class="side" data-act="eat" data-id="${esc(p.id)}">Spist</button></div>`; }).join('')}</div>` : ''}
+    ${planned.length ? `<h2>På planen</h2><div class="list">${planned.map(p => { const x = find(p.type, p.ref); return `<div class="line"><div class="row">${icon(x.name)}<span>${esc(x.name)}<small>${p.slot} · ${facts(times(unit(p.type, x), p.amount))}</small></span></div><button class="side" data-act="eat" data-id="${esc(p.id)}">Spist</button></div>`; }).join('')}</div>` : ''}
     <h2>Favoritter</h2>
-    ${favs.length ? `<div class="favs">${favs.map(({ type, x }) => { const u = unit(type, x); return `<button data-act="log" data-type="${type}" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><small>${facts(u)}</small></button>`; }).join('')}</div>` : '<p class="muted">Tryk på stjernen under Mad for at få en favorit her.</p>'}
+    ${favs.length ? `<div class="favs">${favs.map(({ type, x }) => { const u = unit(type, x); return `<button class="t-${look(x.name)[2]}" data-act="log" data-type="${type}" data-id="${esc(x.id)}"><i aria-hidden="true">${look(x.name)[1]}</i><b>${esc(x.name)}</b><small>${facts(u)}</small></button>`; }).join('')}</div>` : '<p class="muted">Tryk på stjernen under Mad for at få en favorit her.</p>'}
     <button class="btn alt" style="margin-top:12px" data-act="pick-log">Find andet mad</button>
-    <h2>Spist</h2><div class="list">${log.length ? log.map(e => `<div class="line"><button class="row" data-act="entry" data-id="${esc(e.id)}"><span>${esc(e.name)}<small>${amountText(e)}</small></span><span class="num">${nf(e.kcal * e.amount)} kcal<small>${nf(e.protein * e.amount)} g protein</small></span></button></div>`).join('') : '<p class="empty">Intet endnu. Tryk på en favorit for at tilføje en portion.</p>'}</div>`;
+    <h2>Spist</h2><div class="list">${log.length ? log.map(e => `<div class="line"><button class="row" data-act="entry" data-id="${esc(e.id)}">${icon(e.name)}<span>${esc(e.name)}<small>${amountText(e)}</small></span><span class="num">${nf(e.kcal * e.amount)} kcal<small>${nf(e.protein * e.amount)} g protein</small></span></button></div>`).join('') : '<p class="empty">Intet endnu. Tryk på en favorit for at tilføje en portion.</p>'}</div>`;
 }
 const amountText = e => e.g ? `${nf(e.g * e.amount)} g` : `${nf(e.amount, 2)} ${e.amount === 1 ? 'portion' : 'portioner'}`;
 
 function viewPlan() {
   const end = addDays(week, 6), o = { day: 'numeric', month: 'short' };
-  return `<div class="head"><h1>${week === monday(today()) ? 'Denne uge' : `${nice(week, o)} – ${nice(end, o)}`}</h1><div>
+  return `<header class="hero"><div class="head"><h1>${week === monday(today()) ? 'Denne uge' : `${nice(week, o)} – ${nice(end, o)}`}</h1><div>
       <button class="arrow" data-act="week" data-n="-7" aria-label="Forrige uge">‹</button>
       <button class="arrow" data-act="week" data-n="7" aria-label="Næste uge">›</button></div></div>
-    <button class="btn" data-act="pick-plan" data-day="${today() > week && today() <= end ? today() : week}">Planlæg et måltid</button>
+    <div class="week">${DAYS.map((n, i) => { const d = addDays(week, i), c = (S.plan[d] || []).length; return `<button data-act="jump" data-day="${d}" ${d === today() ? 'class="now"' : ''} aria-label="${nice(d)}, ${c} på planen"><small>${n}</small><b>${toDate(d).getDate()}</b><i>${'•'.repeat(Math.min(3, c))}</i></button>`; }).join('')}</div>
+    <button class="btn" data-act="pick-plan" data-day="${today() > week && today() <= end ? today() : week}">Planlæg et måltid</button></header>
     ${DAYS.map((_, i) => {
       const d = addDays(week, i), list = [...(S.plan[d] || [])].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
       const t = sum(list.map(p => times(unit(p.type, find(p.type, p.ref)), p.amount)));
-      return `<h2>${nice(d)}${d === today() ? ' (i dag)' : ''}</h2><div class="list">${list.map(p => `<div class="line"><button class="row" data-act="plan-item" data-day="${d}" data-id="${esc(p.id)}"><span>${esc(find(p.type, p.ref).name)}<small>${p.slot}${p.amount === 1 ? '' : ` · ${nf(p.amount, 2)} portioner`}</small></span></button></div>`).join('')}
-        <div class="line"><button class="row" data-act="pick-plan" data-day="${d}"><span class="muted">Tilføj</span><small class="num">${list.length ? facts(t) : ''}</small></button></div></div>`;
+      return `<h2 id="d-${d}">${nice(d)}${d === today() ? ' (i dag)' : ''}</h2><div class="list">${list.map(p => `<div class="line"><button class="row" data-act="plan-item" data-day="${d}" data-id="${esc(p.id)}">${icon(find(p.type, p.ref).name)}<span>${esc(find(p.type, p.ref).name)}<small>${p.slot}${p.amount === 1 ? '' : ` · ${nf(p.amount, 2)} portioner`}</small></span></button></div>`).join('')}
+        <div class="line"><button class="row" data-act="pick-plan" data-day="${d}"><span class="add">Tilføj</span><small class="num">${list.length ? facts(t) : ''}</small></button></div></div>`;
     }).join('')}`;
 }
 
@@ -124,20 +147,20 @@ function shopInfo(i) {
 function viewShop() {
   const items = [...S.shop].sort((a, b) => a.done - b.done), left = items.filter(i => !i.done);
   const cost = left.reduce((a, i) => a + shopInfo(i).cost, 0);
-  return `<div class="head"><h1>Indkøb</h1>${items.some(i => i.done) ? '<button class="quiet" data-act="shop-clear">Fjern købte</button>' : ''}</div>
-    <button class="btn" data-act="shop-plan">Hent varer til de næste 7 dage</button>
-    <form class="adder" id="shop-add" style="margin:12px 0"><input name="name" aria-label="Ny vare" placeholder="Tilføj en vare" autocomplete="off" enterkeyhint="done"><button class="btn alt">Tilføj</button></form>
-    ${left.length ? `<p class="muted">${left.length} ${left.length === 1 ? 'vare' : 'varer'} tilbage${cost ? `, ${kr(cost)}` : ''}</p>` : ''}
-    <div class="list">${items.length ? items.map(i => `<div class="line ${i.done ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${!!i.done}" data-act="shop-tick" data-id="${esc(i.id)}"><span class="tick">${i.done ? '✓' : ''}</span><span><span class="label">${esc(i.name)}</span><small>${shopInfo(i).text}</small></span></button><button class="side off" data-act="shop-del" data-id="${esc(i.id)}" aria-label="Slet ${esc(i.name)}">×</button></div>`).join('') : '<p class="empty">Listen er tom. Planlæg nogle måltider, og hent varerne herfra.</p>'}</div>`;
+  return `<header class="hero"><div class="head"><h1>Indkøb</h1>${items.some(i => i.done) ? '<button class="quiet" data-act="shop-clear">Fjern købte</button>' : ''}</div>
+    ${items.length ? `<div class="basket"><strong>${left.length ? `${left.length} ${left.length === 1 ? 'vare' : 'varer'} tilbage` : 'Alt er købt 🎉'}</strong><span>${cost ? kr(cost) : ''}</span></div><div class="bar"><i style="width:${(items.length - left.length) / items.length * 100}%"></i></div>` : ''}
+    <button class="btn" data-act="shop-plan">Hent varer til de næste 7 dage</button></header>
+    <form class="adder" id="shop-add"><input name="name" aria-label="Ny vare" placeholder="Tilføj en vare" autocomplete="off" enterkeyhint="done"><button class="btn alt">Tilføj</button></form>
+    <div class="list">${items.length ? items.map(i => `<div class="line ${i.done ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${!!i.done}" data-act="shop-tick" data-id="${esc(i.id)}"><span class="tick">${i.done ? '✓' : ''}</span>${icon(i.name)}<span><span class="label">${esc(i.name)}</span><small>${shopInfo(i).text}</small></span></button><button class="side off" data-act="shop-del" data-id="${esc(i.id)}" aria-label="Slet ${esc(i.name)}">×</button></div>`).join('') : '<p class="empty">Listen er tom. Planlæg nogle måltider, og hent varerne herfra.</p>'}</div>`;
 }
 
 function viewFood() {
   const list = (seg === 'recipe' ? S.recipes : S.foods).map(x => ({ x, u: unit(seg, x) }));
   list.sort((a, b) => (sort === 'value' ? (perTen(b.u) ?? -1) - (perTen(a.u) ?? -1) : 0) || a.x.name.localeCompare(b.x.name, 'da'));
-  return `<div class="head"><h1>Mad</h1><button class="quiet" data-act="new-${seg}">${seg === 'recipe' ? 'Ny opskrift' : 'Ny madvare'}</button></div>
-    <div class="seg"><button data-act="seg" data-v="recipe" aria-pressed="${seg === 'recipe'}">Opskrifter</button><button data-act="seg" data-v="food" aria-pressed="${seg === 'food'}">Madvarer</button></div>
+  return `<header class="hero"><div class="head"><h1>Mad</h1><button class="quiet" data-act="new-${seg}">${seg === 'recipe' ? 'Ny opskrift' : 'Ny madvare'}</button></div>
+    <div class="seg"><button data-act="seg" data-v="recipe" aria-pressed="${seg === 'recipe'}">Opskrifter</button><button data-act="seg" data-v="food" aria-pressed="${seg === 'food'}">Madvarer</button></div></header>
     <label>Sortér efter<select id="sort"><option value="value" ${sort === 'value' ? 'selected' : ''}>Mest protein for pengene</option><option value="name" ${sort === 'name' ? 'selected' : ''}>Navn</option></select></label>
-    <div class="list">${list.length ? list.map(({ x, u }) => `<div class="line"><button class="row" data-act="show-${seg}" data-id="${esc(x.id)}"><span>${esc(x.name)}<small>${facts(u)}${u.cost ? ` · ${kr(u.cost)}` : ''}</small></span><span class="num">${perTen(u) === null ? '–' : `${nf(perTen(u))} g`}<small>pr. 10 kr.</small></span></button><button class="side ${x.fav ? '' : 'off'}" data-act="fav" data-id="${esc(x.id)}" aria-pressed="${!!x.fav}" aria-label="Favorit: ${esc(x.name)}">${x.fav ? '★' : '☆'}</button></div>`).join('') : '<p class="empty">Her er ikke noget endnu.</p>'}</div>
+    <div class="list">${list.length ? list.map(({ x, u }) => `<div class="line"><button class="row" data-act="show-${seg}" data-id="${esc(x.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${facts(u)}${u.cost ? ` · ${kr(u.cost)}` : ''}</small></span><span class="num">${perTen(u) === null ? '–' : `${nf(perTen(u))} g`}<small>pr. 10 kr.</small></span></button><button class="side ${x.fav ? '' : 'off'}" data-act="fav" data-id="${esc(x.id)}" aria-pressed="${!!x.fav}" aria-label="Favorit: ${esc(x.name)}">${x.fav ? '★' : '☆'}</button></div>`).join('') : '<p class="empty">Her er ikke noget endnu.</p>'}</div>
     <p class="muted">Tal er pr. portion. Næring og priser er cirka-tal. Tryk på en madvare for at rette den, så den passer til din butik.</p>`;
 }
 
@@ -234,8 +257,8 @@ function viewTrend() {
 }
 
 function viewMe() {
-  return `<div class="head"><h1>Udvikling</h1></div>
-    <div class="seg"><button data-act="me-seg" data-v="trend" aria-pressed="${meSeg === 'trend'}">Udvikling</button><button data-act="me-seg" data-v="goal" aria-pressed="${meSeg === 'goal'}">Mål og kopi</button></div>
+  return `<header class="hero"><div class="head"><h1>Udvikling</h1></div>
+    <div class="seg"><button data-act="me-seg" data-v="trend" aria-pressed="${meSeg === 'trend'}">Udvikling</button><button data-act="me-seg" data-v="goal" aria-pressed="${meSeg === 'goal'}">Mål og kopi</button></div></header>
     ${meSeg === 'trend' ? viewTrend() : viewGoal()}`;
 }
 function viewGoal() {
@@ -289,7 +312,7 @@ function addLog(type, x, amount = 1, plan) {
 function picker(act) {
   const list = all().sort((a, b) => (b.x.fav - a.x.fav) || a.x.name.localeCompare(b.x.name, 'da'));
   return `<input id="search" type="search" aria-label="Søg" placeholder="Søg efter mad eller opskrift" autocomplete="off" style="margin:0 0 10px">
-    <div class="list">${list.map(({ type, x }) => `<div class="line" data-name="${esc(x.name.toLowerCase())}"><button type="button" class="row" data-act="${act}" data-type="${type}" data-id="${esc(x.id)}"><span>${esc(x.name)}<small>${type === 'recipe' ? 'Opskrift' : `${nf(x.portion)} g`} · ${facts(unit(type, x))}</small></span></button></div>`).join('')}</div>`;
+    <div class="list">${list.map(({ type, x }) => `<div class="line" data-name="${esc(x.name.toLowerCase())}"><button type="button" class="row" data-act="${act}" data-type="${type}" data-id="${esc(x.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${type === 'recipe' ? 'Opskrift' : `${nf(x.portion)} g`} · ${facts(unit(type, x))}</small></span></button></div>`).join('')}</div>`;
 }
 function foodForm(f) {
   const n = f || {};
@@ -354,7 +377,7 @@ const dropPlan = (type, id) => { for (const d in S.plan) S.plan[d] = S.plan[d].f
 
 const acts = {
   close, undo: () => { $('#toast').classList.remove('on'); undo?.(); undo = null; },
-  goto: b => go(b.dataset.tab),
+  jump: b => document.getElementById('d-' + b.dataset.day).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
   day: b => { day = addDays(day, +b.dataset.n); render(); },
   week: b => { week = addDays(week, +b.dataset.n); render(); },
   log: b => { if (sheet.open) close(); addLog(b.dataset.type, find(b.dataset.type, b.dataset.id)); },
