@@ -8,7 +8,7 @@
   :root {
     --bg: #10161d; --card: #1a222b; --well: #26303b; --line: #35414e;
     --text: #edf2f6; --muted: #a2b0be; --ink: #edf2f6; --on-ink: #10161d;
-    --kcal: #f0a93b; --protein: #8fa8ff; --bad: #ff9c94;
+    --kcal: #c67f12; --protein: #6f89f0; --bad: #ff9c94;
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -98,4 +98,25 @@ dialog .list { margin: 0 -16px; border-radius: 0; }
 #toast { position: fixed; left: 16px; right: 16px; bottom: calc(72px + env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto; display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 16px; min-height: 52px; border-radius: 14px; background: var(--ink); color: var(--on-ink); }
 #toast.on { display: flex; }
 #toast button { min-height: 44px; font-weight: 700; text-decoration: underline; }
+.err { color: var(--bad); margin: 10px 0 0; }
+.err:empty { display: none; }
+
+.readout { margin: 6px 0 4px; color: var(--muted); font-size: 15px; }
+.readout strong { color: var(--text); font-size: 22px; font-variant-numeric: tabular-nums; }
+.chart { display: block; width: 100%; height: auto; touch-action: pan-y; border-radius: 8px; margin-bottom: 8px; }
+.chart text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chart .grid, .chart .cross { stroke: var(--line); stroke-width: 1; }
+.chart .cross { stroke: var(--muted); }
+.chart .goal { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .weight { fill: none; stroke: var(--protein); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: var(--protein); stroke: var(--card); stroke-width: 2; }
+.chart .bar { fill: var(--c); }
+.chart .dim { opacity: .45; }
+.chart .mark { pointer-events: none; }
+summary { min-height: 44px; display: flex; align-items: center; margin-top: 8px; font-weight: 600; color: var(--protein); cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: '⌄'; margin-left: 8px; }
+details[open] summary::after { transform: scaleY(-1); }
+section > details:first-child summary { margin-top: 0; }
+details .list { margin: 0 -16px; border-radius: 0; }
 [hidden] { display: none !important; }

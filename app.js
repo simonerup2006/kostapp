@@ -14,20 +14,28 @@ const toDate = s => { const [y, m, d] = s.split('-').map(Number); return new Dat
 const addDays = (s, n) => { const d = toDate(s); d.setDate(d.getDate() + n); return iso(d); };
 const today = () => iso(new Date());
 const monday = s => addDays(s, -((toDate(s).getDay() + 6) % 7));
+const between = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
 const nice = (s, o = { weekday: 'long', day: 'numeric', month: 'short' }) => {
   const t = toDate(s).toLocaleDateString('da-DK', o);
   return t[0].toUpperCase() + t.slice(1);
 };
 
 /* ---------- Data ---------- */
-const fresh = () => ({ v: 1, foods: structuredClone(START_FOODS), recipes: structuredClone(START_RECIPES), log: {}, plan: {}, shop: [], profile: null, targets: null });
+const fresh = () => ({ v: 1, foods: structuredClone(START_FOODS), recipes: structuredClone(START_RECIPES), log: {}, plan: {}, shop: [], profile: null, targets: null, weights: {}, lastBackup: null, snooze: null });
 const valid = s => s && s.v === 1 && Array.isArray(s.foods) && Array.isArray(s.recipes) && Array.isArray(s.shop)
   && s.log && typeof s.log === 'object' && s.plan && typeof s.plan === 'object';
+/** Tilføjer felter, som ældre data og kopier mangler. */
+function upgrade(s) {
+  const w = s.weights && typeof s.weights === 'object' ? s.weights : {};
+  s.weights = Object.fromEntries(Object.entries(w).filter(([d, kg]) => /^\d{4}-\d\d-\d\d$/.test(d) && kg > 0));
+  s.lastBackup ??= null; s.snooze ??= null;
+  return s;
+}
 let S = fresh();
 let blocked = false; // sat, hvis gemte data ikke kan læses, så de ikke bliver overskrevet
 try {
   const raw = localStorage.getItem(KEY);
-  if (raw) { const p = JSON.parse(raw); if (valid(p)) S = p; else blocked = true; }
+  if (raw) { const p = JSON.parse(raw); if (valid(p)) S = upgrade(p); else blocked = true; }
 } catch { blocked = true; }
 
 function save() {
@@ -56,7 +64,7 @@ const all = () => [...S.recipes.map(x => ({ type: 'recipe', x })), ...S.foods.ma
 const facts = u => `${nf(u.kcal)} kcal · ${nf(u.protein)} g protein`;
 
 /* ---------- Visning ---------- */
-let tab = 'today', day = today(), lastToday = today(), week = monday(today()), seg = 'recipe', sort = 'value';
+let tab = 'today', day = today(), lastToday = today(), week = monday(today()), seg = 'recipe', sort = 'value', meSeg = 'trend';
 
 function render() {
   $('#view').innerHTML = { today: viewToday, plan: viewPlan, shop: viewShop, food: viewFood, me: viewMe }[tab]();
@@ -78,9 +86,11 @@ function viewToday() {
   return `<div class="head"><h1>${isToday ? 'I dag' : nice(day)}</h1><div>
       <button class="arrow" data-act="day" data-n="-1" aria-label="Forrige dag">‹</button>
       <button class="arrow" data-act="day" data-n="1" aria-label="Næste dag">›</button></div></div>
+    ${isToday && backupDue() ? `<section class="card"><h3>Tid til en kopi</h3><p class="muted" style="margin-top:4px">${S.lastBackup ? `Det er ${between(S.lastBackup, today())} dage siden, du sidst gemte en.` : 'Du har ikke gemt en kopi endnu.'} Vælg Arkivér i Filer og derefter iCloud Drive.</p>
+      <div class="two"><button class="btn" data-act="export">Gem en kopi</button><button class="btn alt" style="margin:0" data-act="snooze">I morgen</button></div></section>` : ''}
     <section class="card">${meter('kcal', t.kcal, goal.kcal, 'kcal', 'kcal')}${meter('g protein', t.protein, goal.protein, 'g', 'protein')}
       ${log.length && t.cost ? `<small style="display:block;margin-top:14px">Dagens mad koster ${kr(t.cost)}</small>` : ''}</section>
-    ${S.targets ? '' : '<button class="btn" data-act="goto" data-tab="me">Beregn dit dagsmål</button>'}
+    ${S.targets ? '' : '<button class="btn" data-act="goal">Beregn dit dagsmål</button>'}
     ${planned.length ? `<h2>På planen</h2><div class="list">${planned.map(p => { const x = find(p.type, p.ref); return `<div class="line"><div class="row"><span>${esc(x.name)}<small>${p.slot} · ${facts(times(unit(p.type, x), p.amount))}</small></span></div><button class="side" data-act="eat" data-id="${esc(p.id)}">Spist</button></div>`; }).join('')}</div>` : ''}
     <h2>Favoritter</h2>
     ${favs.length ? `<div class="favs">${favs.map(({ type, x }) => { const u = unit(type, x); return `<button data-act="log" data-type="${type}" data-id="${esc(x.id)}"><b>${esc(x.name)}</b><small>${facts(u)}</small></button>`; }).join('')}</div>` : '<p class="muted">Tryk på stjernen under Mad for at få en favorit her.</p>'}
@@ -133,18 +143,113 @@ function viewFood() {
 
 const opt = (v, t, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${t}</option>`;
 const field = (name, label, value = '', extra = 'inputmode="decimal"') => `<label>${label}<input name="${name}" value="${esc(typeof value === 'number' ? String(value).replace('.', ',') : value)}" autocomplete="off" ${extra}></label>`;
+/* ---------- Udvikling ---------- */
+const weighIns = () => Object.entries(S.weights).sort(([a], [b]) => a < b ? -1 : 1).map(([d, kg]) => ({ d, kg }));
+function backupDue() {
+  if (S.snooze === today()) return false;
+  const used = [...Object.keys(S.log).filter(d => S.log[d].length), ...Object.keys(S.weights)].sort()[0];
+  const from = S.lastBackup || used;
+  return !!from && between(from, today()) >= 7;
+}
+/** Kg pr. uge de seneste 4 uger (lineær regression). Null, hvis der er for lidt at gå ud fra. */
+function pace(list) {
+  const last = list.at(-1), pts = list.filter(w => between(w.d, last.d) <= 28).map(w => ({ x: between(list[0].d, w.d) / 7, y: w.kg }));
+  if (pts.length < 3 || pts.at(-1).x - pts[0].x < 2) return null;
+  const mx = pts.reduce((a, p) => a + p.x, 0) / pts.length, my = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+  return pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0) / pts.reduce((a, p) => a + (p.x - mx) ** 2, 0);
+}
+const signed = (n, d = 1) => (Math.round(n * 10 ** d) > 0 ? '+' : '') + nf(n, d);
+function advice(list) {
+  const v = pace(list);
+  if (v === null) return 'Vej dig en gang om ugen, gerne om morgenen. Efter tre vejninger over mindst to uger kan du se dit tempo her.';
+  const pct = v / list.at(-1).kg * 100, t = `Dit tempo er ${signed(v, 2)} kg om ugen.`;
+  if (pct < .1) return `${t} Det er for lidt til at tage på. Prøv at lægge 200 kcal til dit dagsmål.`;
+  if (pct > .5) return `${t} Det går hurtigt, så en del kan være fedt. Prøv at trække 200 kcal fra dit dagsmål.`;
+  return `${t} Det passer fint til at tage på i muskler.`;
+}
+/** Gennemsnit pr. registreret dag for de seneste 8 uger. Dagen i dag tæller ikke med, før den er slut. */
+function weeks() {
+  const now = monday(today());
+  return Array.from({ length: 8 }, (_, i) => {
+    const start = addDays(now, (i - 7) * 7), days = [];
+    for (let k = 0; k < 7; k++) { const d = addDays(start, k); if (d < today() && S.log[d]?.length) days.push(sum(S.log[d].map(e => times(e, e.amount)))); }
+    const t = sum(days), n = days.length, th = toDate(addDays(start, 3)), jan = new Date(th.getFullYear(), 0, 1);
+    return { no: Math.floor(Math.round((th - jan) / 864e5) / 7) + 1, n, kcal: n ? t.kcal / n : null, protein: n ? t.protein / n : null };
+  });
+}
+function ticks(lo, hi, steps) {
+  const step = steps.find(s => Math.ceil(hi / s) - Math.floor(lo / s) <= 4) || steps.at(-1), out = [];
+  for (let k = Math.floor(lo / step); k <= Math.ceil(hi / step); k++) out.push(k * step);
+  return out;
+}
+const CW = 326, CH = 170, TOP = 10, BOT = 146, LEFT = 42;
+let charts = {};
+const grid = (ts, y, right) => ts.map(t => `<line class="grid" x1="${LEFT}" x2="${right}" y1="${y(t)}" y2="${y(t)}"/><text x="${LEFT - 8}" y="${y(t) + 4}" text-anchor="end">${nf(t, 1)}</text>`).join('');
+const chart = (key, label, body) => `<p class="readout" id="read-${key}" aria-live="polite">${charts[key].read(charts[key].at)}</p>
+  <svg class="chart" viewBox="0 0 ${CW} ${CH}" data-chart="${key}" role="img" tabindex="0" aria-label="${label}">${body}<g class="mark">${charts[key].mark(charts[key].at)}</g></svg>`;
+
+function weightChart(list) {
+  const right = CW - 10, span = between(list[0].d, list.at(-1).d) || 1, kgs = list.map(w => w.kg);
+  const ts = ticks(Math.min(...kgs) - .3, Math.max(...kgs) + .3, [.5, 1, 2, 5, 10, 20, 50]);
+  const y = v => BOT - (v - ts[0]) / (ts.at(-1) - ts[0]) * (BOT - TOP), x = w => LEFT + 8 + between(list[0].d, w.d) / span * (right - LEFT - 14);
+  const pts = list.map(w => [x(w), y(w.kg)]), o = { day: 'numeric', month: 'short', ...(span > 300 ? { year: 'numeric' } : {}) };
+  charts.w = { xs: pts.map(p => p[0]), at: list.length - 1, read: i => `<strong>${nf(list[i].kg, 1)} kg</strong> ${nice(list[i].d, o)}`,
+    mark: i => `<line class="cross" x1="${pts[i][0]}" x2="${pts[i][0]}" y1="${TOP}" y2="${BOT}"/><circle class="dot" r="5" cx="${pts[i][0]}" cy="${pts[i][1]}"/>` };
+  return chart('w', 'Din vægt over tid', `${grid(ts, y, right)}<polyline class="weight" points="${pts.map(p => p.join()).join(' ')}"/>
+    ${list.length <= 16 ? pts.map(p => `<circle class="dot" r="4" cx="${p[0]}" cy="${p[1]}"/>`).join('') : ''}
+    <text x="${LEFT}" y="${CH - 6}">${nice(list[0].d, o)}</text>${list.length > 1 ? `<text x="${right}" y="${CH - 6}" text-anchor="end">${nice(list.at(-1).d, o)}</text>` : ''}`);
+}
+function weekChart(key, ws, u, label, steps) {
+  const goal = S.targets?.[key], right = goal ? CW - 46 : CW - 6, slot = (right - LEFT) / ws.length;
+  const ts = ticks(0, Math.max(goal || 0, ...ws.map(w => w[key] || 0)) * 1.02 || 1, steps), y = v => BOT - v / ts.at(-1) * (BOT - TOP);
+  const xs = ws.map((_, i) => LEFT + slot * (i + .5));
+  const bar = (i, c) => { const v = ws[i][key]; if (!v) return ''; const t = y(v), h = BOT - t, r = Math.min(4, h), a = xs[i] - 9; return `<path class="${c}" d="M${a} ${BOT}V${t + r}q0 ${-r} ${r} ${-r}h${18 - 2 * r}q${r} 0 ${r} ${r}V${BOT}z"/>`; };
+  charts[key] = { xs, at: ws.findLastIndex(w => w.n), read: i => ws[i].n ? `<strong>${nf(ws[i][key])} ${u}</strong> uge ${ws[i].no}, ${ws[i].n} ${ws[i].n === 1 ? 'dag' : 'dage'}` : `Uge ${ws[i].no}: intet registreret`, mark: i => bar(i, 'bar') };
+  return `<div style="--c:var(--${key})">${chart(key, label, `${grid(ts, y, right)}${ws.map((w, i) => bar(i, 'bar dim') + `<text x="${xs[i]}" y="${CH - 6}" text-anchor="middle">${w.no}</text>`).join('')}
+    ${goal ? `<line class="goal" x1="${LEFT}" x2="${right}" y1="${y(goal)}" y2="${y(goal)}"/><text x="${right + 6}" y="${y(goal) - 2}">Mål</text><text x="${right + 6}" y="${y(goal) + 12}">${nf(goal)}</text>` : ''}`)}</div>`;
+}
+function pointAt(svg, i) {
+  const c = charts[svg.dataset.chart]; c.at = Math.max(0, Math.min(c.xs.length - 1, i));
+  $('.mark', svg).innerHTML = c.mark(c.at); $(`#read-${svg.dataset.chart}`).innerHTML = c.read(c.at);
+}
+function pointChart(ev) {
+  const svg = ev.target.closest?.('svg.chart'); if (!svg) return;
+  const box = svg.getBoundingClientRect(), x = (ev.clientX - box.left) / box.width * CW, xs = charts[svg.dataset.chart].xs;
+  pointAt(svg, xs.reduce((b, v, i) => Math.abs(v - x) < Math.abs(xs[b] - x) ? i : b, 0));
+}
+
+function viewTrend() {
+  const list = weighIns(), ws = weeks(), any = ws.some(w => w.n), first = list[0], last = list.at(-1);
+  charts = {};
+  return `<section class="card"><h3>Vægt</h3>
+      ${list.length > 1 ? weightChart(list) : last ? `<p class="readout"><strong>${nf(last.kg, 1)} kg</strong> ${nice(last.d, { day: 'numeric', month: 'short' })}</p>` : ''}
+      ${list.length > 1 ? `<p>${signed(last.kg - first.kg)} kg siden ${nice(first.d, { day: 'numeric', month: 'long' }).toLowerCase()}.</p>` : ''}
+      <p class="muted" style="margin-top:4px">${list.length ? advice(list) : 'Vej dig en gang om ugen, gerne om morgenen, så kan du følge din udvikling her.'}</p>
+      <form class="adder" id="weigh" novalidate><input name="kg" inputmode="decimal" aria-label="Vægt i dag i kg" placeholder="Vægt i dag (kg)" autocomplete="off" style="background:var(--bg)"><button class="btn">Gem</button></form><p class="err" role="alert"></p>
+      ${list.length ? `<details><summary>Alle vejninger</summary><div class="list">${[...list].reverse().map(w => `<div class="line"><button class="row" data-act="weight" data-day="${w.d}"><span>${nice(w.d, { day: 'numeric', month: 'short', year: 'numeric' })}</span><span class="num">${nf(w.kg, 1)} kg</span></button></div>`).join('')}</div></details>` : ''}</section>
+    ${any ? `<section class="card"><h3>Kalorier pr. dag</h3><p class="muted">Gennemsnit uge for uge</p>${weekChart('kcal', ws, 'kcal', 'Gennemsnitlige kalorier pr. dag, uge for uge', [100, 200, 500, 1000, 2000, 5000])}</section>
+    <section class="card"><h3>Protein pr. dag</h3><p class="muted">Gennemsnit uge for uge</p>${weekChart('protein', ws, 'g', 'Gennemsnitligt protein pr. dag, uge for uge', [5, 10, 20, 50, 100, 200, 500])}</section>
+    <section class="card"><details><summary>Se ugerne som tal</summary><div class="list">${ws.filter(w => w.n).reverse().map(w => `<div class="line"><div class="row"><span>Uge ${w.no}<small>${w.n} ${w.n === 1 ? 'dag' : 'dage'} registreret</small></span><span class="num">${nf(w.kcal)} kcal<small>${nf(w.protein)} g protein</small></span></div></div>`).join('')}</div></details></section>
+    <p class="muted">Kun dage, hvor du har registreret mad, tæller med. Dagen i dag kommer med i morgen.</p>` : '<section class="card"><h3>Kalorier og protein</h3><p class="muted" style="margin:4px 0 0">Dit gennemsnit uge for uge kommer her, når du har registreret mad i mindst en hel dag.</p></section>'}`;
+}
+
 function viewMe() {
-  const p = S.profile || {}, t = S.targets || {};
-  return `<div class="head"><h1>Mål</h1></div>
+  return `<div class="head"><h1>Udvikling</h1></div>
+    <div class="seg"><button data-act="me-seg" data-v="trend" aria-pressed="${meSeg === 'trend'}">Udvikling</button><button data-act="me-seg" data-v="goal" aria-pressed="${meSeg === 'goal'}">Mål og kopi</button></div>
+    ${meSeg === 'trend' ? viewTrend() : viewGoal()}`;
+}
+function viewGoal() {
+  const p = { ...S.profile, weight: weighIns().at(-1)?.kg ?? S.profile?.weight }, t = S.targets || {};
+  return `
     <form class="card" id="profile" novalidate><div class="two">${field('weight', 'Vægt (kg)', p.weight)}${field('height', 'Højde (cm)', p.height)}${field('age', 'Alder', p.age, 'inputmode="numeric"')}
       <label>Køn (til formlen)<select name="sex">${opt('', 'Vælg', p.sex)}${opt('m', 'Mand', p.sex)}${opt('k', 'Kvinde', p.sex)}${opt('x', 'Gennemsnit', p.sex)}</select></label></div>
       <label>Aktivitet<select name="act">${opt(1.4, 'Lav: stillesiddende, lidt træning', p.act || 1.6)}${opt(1.6, 'Middel: træning 3-4 gange om ugen', p.act || 1.6)}${opt(1.8, 'Høj: fysisk job eller træning næsten dagligt', p.act || 1.6)}</select></label>
       <label>Tempo<select name="extra">${opt(250, 'Roligt: 250 kcal ekstra om dagen', p.extra || 400)}${opt(400, 'Normalt: 400 kcal ekstra om dagen', p.extra || 400)}</select></label>
-      <button class="btn">Beregn mit mål</button><p class="err" role="alert" style="color:var(--bad);margin:10px 0 0"></p></form>
+      <button class="btn">Beregn mit mål</button><p class="err" role="alert"></p></form>
     <form class="card" id="targets" novalidate><h3 style="margin-bottom:12px">Dagsmål</h3><div class="two">${field('kcal', 'Kalorier (kcal)', t.kcal, 'inputmode="numeric"')}${field('protein', 'Protein (g)', t.protein, 'inputmode="numeric"')}</div>
-      <button class="btn alt">Gem dagsmål</button><p class="err" role="alert" style="color:var(--bad);margin:10px 0 0"></p>
+      <button class="btn alt">Gem dagsmål</button><p class="err" role="alert"></p>
       <p class="muted" style="margin:12px 0 0">Det er et skøn for voksne. Vej dig hver uge: Stiger vægten ikke efter 2-3 uger, så læg 200 kcal til.</p></form>
-    <h2>Sikkerhedskopi</h2><p class="muted">Dine data ligger kun på denne telefon. Gem en kopi i ny og næ.</p>
+    <h2>Sikkerhedskopi</h2><p class="muted">Dine data ligger kun på denne telefon. ${S.lastBackup ? `Sidste kopi: ${nice(S.lastBackup, { day: 'numeric', month: 'long' }).toLowerCase()}.` : 'Du har ikke gemt en kopi endnu.'} Appen minder dig om det hver uge.</p>
     <button class="btn alt" data-act="export">Gem en kopi</button><button class="btn alt" data-act="import">Hent en kopi ind</button><input type="file" id="file" accept=".json,application/json" hidden>`;
 }
 
@@ -291,10 +396,20 @@ const acts = {
     S.recipes = S.recipes.filter(r => r.id !== b.dataset.id); dropPlan('recipe', b.dataset.id); close(); commit();
   },
   export: async () => {
-    const file = new File([JSON.stringify(S)], `kostapp-${today()}.json`, { type: 'application/json' });
-    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    const done = () => { S.lastBackup = today(); commit(); };
+    const file = new File([JSON.stringify({ ...S, lastBackup: today() })], `kostapp-${today()}.json`, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return done(); } catch (e) { if (e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    done();
   },
+  snooze: () => { S.snooze = today(); commit(); },
+  goal: () => { meSeg = 'goal'; go('me'); },
+  'me-seg': b => { meSeg = b.dataset.v; render(); },
+  weight: b => {
+    const d = b.dataset.day;
+    open(nice(d), `${field('kg', 'Vægt (kg)', S.weights[d])}<button class="btn">Gem</button><button type="button" class="quiet danger" data-act="weight-del" data-day="${d}">Slet vejning</button>`, fd => { S.weights[d] = need(fd, 'kg', 'Vægt', 30, 300); });
+  },
+  'weight-del': b => { delete S.weights[b.dataset.day]; close(); commit(); },
   import: () => $('#file').click(),
 };
 function go(t) { tab = t; if (t === 'today') day = today(); render(); scrollTo(0, 0); }
@@ -309,29 +424,37 @@ document.addEventListener('click', ev => {
 document.addEventListener('input', ev => {
   if (ev.target.id === 'search') { const q = ev.target.value.trim().toLowerCase(); for (const l of document.querySelectorAll('#sheet-body [data-name]')) l.hidden = !l.dataset.name.includes(q); }
 });
+document.addEventListener('pointerdown', pointChart);
+document.addEventListener('pointermove', pointChart);
+document.addEventListener('keydown', ev => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[ev.key], svg = step && ev.target.closest?.('svg.chart');
+  if (svg) { ev.preventDefault(); pointAt(svg, charts[svg.dataset.chart].at + step); }
+});
 document.addEventListener('change', async ev => {
   if (ev.target.id === 'sort') { sort = ev.target.value; render(); }
   if (ev.target.id === 'file' && ev.target.files[0]) {
     try {
       const d = JSON.parse(await ev.target.files[0].text());
       if (!valid(d)) throw 0;
-      if (confirm('Erstat alt i appen med kopien?')) { S = d; blocked = false; commit(); toast('Kopien er hentet ind.'); }
+      if (confirm('Erstat alt i appen med kopien?')) { S = upgrade(d); blocked = false; commit(); toast('Kopien er hentet ind.'); }
     } catch { toast('Filen er ikke en kopi fra Kostapp.'); }
     ev.target.value = '';
   }
 });
 document.addEventListener('submit', ev => {
   ev.preventDefault();
-  const f = ev.target, fd = new FormData(f), err = f.id === 'sheet-form' ? $('#sheet-error') : $('.err', f);
+  const f = ev.target, fd = new FormData(f), err = f.id === 'sheet-form' ? $('#sheet-error') : $('.err', f) || f.nextElementSibling;
   try {
     if (f.id === 'sheet-form') { if (!onSubmit) return; onSubmit(fd); close(); commit(); }
     if (f.id === 'shop-add') { const name = String(fd.get('name')).trim(); if (name) { S.shop.push({ id: uid(), name, done: false }); commit(); $('#shop-add input').focus(); } }
+    if (f.id === 'weigh') { S.weights[today()] = need(fd, 'kg', 'Vægt', 30, 300); commit(); toast('Din vægt er gemt.'); }
     if (f.id === 'targets') { S.targets = { kcal: need(fd, 'kcal', 'Kalorier', 500, 10000), protein: need(fd, 'protein', 'Protein', 10, 500) }; commit(); toast('Dagsmålet er gemt.'); }
     if (f.id === 'profile') {
       const p = { weight: need(fd, 'weight', 'Vægt', 30, 300), height: need(fd, 'height', 'Højde', 120, 230), age: need(fd, 'age', 'Alder', 15, 100), sex: fd.get('sex'), act: +fd.get('act'), extra: +fd.get('extra') };
       if (!p.sex) throw new Bad('Vælg køn, eller vælg Gennemsnit.');
       // Mifflin-St Jeor x aktivitet + overskud. Protein: 1,8 g pr. kg.
       const rest = 10 * p.weight + 6.25 * p.height - 5 * p.age + { m: 5, k: -161, x: -78 }[p.sex];
+      if (weighIns().at(-1)?.kg !== p.weight) S.weights[today()] = p.weight;
       S.profile = p; S.targets = { kcal: Math.round((rest * p.act + p.extra) / 50) * 50, protein: Math.round(p.weight * 1.8 / 5) * 5 };
       commit(); toast(`Dit mål er ${nf(S.targets.kcal)} kcal og ${S.targets.protein} g protein.`);
     }
@@ -347,6 +470,6 @@ document.addEventListener('visibilitychange', () => {
 
 try { localStorage.removeItem('kostapp.test'); } catch {}
 render();
-if (blocked) toast('Dine gemte data kan ikke læses. Hent en kopi ind under Mål.');
+if (blocked) toast('Dine gemte data kan ikke læses. Hent en kopi ind under Udvikling.');
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
