@@ -324,7 +324,7 @@ function viewToday() {
     ${next ? `<div class="list">${mealCard(next)}</div>` : `<p class="muted">${total ? 'Alle dagens måltider er spist' : 'Der er ingen måltider på planen denne dag.'}</p>`}
     <div class="tools"><button data-act="quick">Hurtig-log</button><button data-act="pick-log">Find mad</button></div>
     ${favs.length ? `<div class="slot top"><h2>Favoritter</h2>${favs.length > 4 ? `<button class="quiet" data-act="all-favs">${allFavs ? 'Vis færre' : 'Vis alle'}</button>` : ''}</div>
-    <div class="favs">${favs.slice(0, allFavs ? 99 : 4).map(({ type, x }) => `<button data-act="log" data-type="${type}" data-id="${esc(x.id)}">${icon(x.name)}<b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}`;
+    <div class="favs">${favs.slice(0, allFavs ? 99 : 4).map(({ type, x }) => `<button data-act="choose" data-type="${type}" data-id="${esc(x.id)}">${icon(x.name)}<b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}`;
 }
 /** Måltid ud fra klokken, når man trykker på en favorit. */
 const guessSlot = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; return SLOTS[h < 10.5 ? 0 : h < 14 ? 1 : h < 17 ? 2 : h < 20.5 ? 3 : 4]; };
@@ -676,6 +676,15 @@ const acts = {
     pickSlot = guessSlot(); swapping = null;
     open('Hvad har du spist?', `<label>Måltid<select id="log-slot">${SLOTS.map(n => opt(n, n, pickSlot)).join('')}</select></label>${picker('log')}`);
   },
+  /** Favorit: vælg selv mængde og måltid. Et tryk på måltidet gemmer. */
+  choose: b => {
+    const { type, id } = b.dataset, x = find(type, id), now = guessSlot();
+    open(x.name, `<p class="muted">${facts(unit(type, x))} pr. portion</p>
+      <div class="field">Portioner<div class="chips">${[.5, 1, 1.5, 2].map(n => `<label><input type="radio" name="amount" value="${n}" ${n === 1 ? 'checked' : ''}><span>${nf(n, 1)}</span></label>`).join('')}</div></div>
+      <div class="field">Hvornår har du spist det?</div>${SLOTS.map(n => `<button type="button" class="alt-row pick" data-act="log-to" data-type="${type}" data-id="${esc(id)}" data-slot="${n}">${n}${n === now ? '<small>nu</small>' : ''}</button>`).join('')}
+      <button type="button" class="quiet" data-act="plan-this" data-type="${type}" data-id="${esc(id)}">Planlæg den i stedet</button>`);
+  },
+  'log-to': b => { const n = +$('#sheet [name=amount]:checked').value; close(); addLog(b.dataset.type, find(b.dataset.type, b.dataset.id), n, null, b.dataset.slot); },
   quick: () => { pickSlot = guessSlot(); swapping = null; acts.custom(); },
   macros: () => { S.macros = !S.macros; commit(); },
   unfold: b => { opened = opened === b.dataset.id ? null : b.dataset.id; swapId = null; render(); },

@@ -2,8 +2,8 @@
 /* Én mørk palet og én accentfarve til knapper, bjælker og det valgte. */
 :root {
   color-scheme: dark;
-  --bg: #121614; --card: #1b211e; --well: #28302c; --line: #2f3833;
-  --text: #edf2ef; --muted: #a0aea7; --accent: #7cc4a0; --on-accent: #0f1f17; --bad: #f09a92;
+  --bg: #000; --card: #0f1412; --well: #1c2521; --line: #27332d;
+  --text: #fff; --muted: #b0beb7; --accent: #3dffb0; --on-accent: #00231a; --bad: #ff9d94;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text); font: 17px/1.4 system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%; }
@@ -76,8 +76,8 @@ textarea { min-height: 120px; resize: vertical; }
 #tabs { position: fixed; inset: auto 0 0; display: flex; justify-content: center; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 #tabs button { flex: 1; max-width: 112px; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
 #tabs [aria-current] { color: var(--accent); }
-#tabs svg { width: 52px; height: 32px; padding: 4px 14px; border-radius: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#tabs [aria-current] svg { background: var(--accent); color: var(--on-accent); }
+#tabs i { width: 52px; height: 32px; display: grid; place-items: center; border-radius: 16px; font-style: normal; font-size: 21px; }
+#tabs [aria-current] i { background: rgb(61 255 176 / .2); }
 
 dialog { width: 100%; max-width: 560px; max-height: 90dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--card); color: var(--text); overflow-y: auto; overscroll-behavior: contain; }
 dialog::backdrop { background: rgb(0 0 0 / .6); }
@@ -186,3 +186,5 @@ ol { padding-left: 22px; } li { margin-bottom: 8px; }
 .alt-row small { display: block; }
 .tools { display: flex; gap: 8px; }
 .tools button { flex: 1; min-height: 44px; border-radius: 12px; background: var(--well); font-weight: 600; font-size: 15px; text-align: center; }
+.pick { display: flex; justify-content: space-between; align-items: center; min-height: 48px; font-weight: 600; }
+.pick small { color: var(--accent); }
