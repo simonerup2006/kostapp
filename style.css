@@ -5,7 +5,7 @@
   --bg: #f7f2f9; --card: #fff; --well: #ece4f0; --line: #e3d9e8;
   --text: #2a1236; --muted: #6b5676; --on-accent: #fff; --bad: #b3261e;
   --mango: #ffb01f; --pink: #ff6f91; --night: #2a1236;
-  --kcal: #c26a00; --protein: #c2255c;
+  --kcal: #c26a00; --protein: #c2255c; --steps: #1a7a4c;
   --grain: #ffe2a3; --dairy: #cde5ff; --meat: #ffd0d8; --veg: #d2efb0; --misc: #e5d5fb;
   --hero: #43195a; --accent: #6a2a8c;
 }
@@ -17,7 +17,7 @@
   :root {
     --bg: #160d1b; --card: #251a2d; --well: #362741; --line: #413050;
     --text: #f6eefa; --muted: #b9a6c5; --on-accent: #1d0f25; --bad: #ff9c94;
-    --kcal: #c97f14; --protein: #e0557f;
+    --kcal: #c97f14; --protein: #e0557f; --steps: #3fa56f;
     --grain: #543d10; --dairy: #1c3f60; --meat: #60232f; --veg: #2f4b1d; --misc: #452f63;
     --hero: #43195a; --accent: #d3a2f0;
   }
@@ -215,3 +215,7 @@ a.btn { text-decoration: none; display: grid; place-items: center; color: var(--
 .cook { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .cook span { flex: 1; min-width: 0; }
 .cook small { display: block; }
+.steps strong { font-size: 30px; font-weight: 800; }
+.steps .bar { background: var(--well); margin-bottom: 14px; }
+.steps .bar i { background: var(--steps); }
+ol { padding-left: 22px; } li { margin-bottom: 8px; }
