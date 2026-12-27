@@ -251,7 +251,7 @@ function viewFood() {
   return `<header class="hero"><div class="head"><h1>Mad</h1><button class="quiet" data-act="new-${seg}">${seg === 'recipe' ? 'Ny opskrift' : 'Ny madvare'}</button></div>
     <div class="seg"><button data-act="seg" data-v="recipe" aria-pressed="${seg === 'recipe'}">Opskrifter</button><button data-act="seg" data-v="food" aria-pressed="${seg === 'food'}">Madvarer</button></div></header>
     <label>Sortér efter<select id="sort"><option value="value" ${sort === 'value' ? 'selected' : ''}>Mest protein for pengene</option><option value="name" ${sort === 'name' ? 'selected' : ''}>Navn</option></select></label>
-    <div class="list">${list.length ? list.map(({ x, u }) => `<div class="line"><button class="row" data-act="show-${seg}" data-id="${esc(x.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${facts(u)}${u.cost ? ` · ${kr(u.cost)}` : ''}</small></span><span class="num">${perTen(u) === null ? '–' : `${nf(perTen(u))} g`}<small>pr. 10 kr.</small></span></button><button class="side ${x.fav ? '' : 'off'}" data-act="fav" data-id="${esc(x.id)}" aria-pressed="${!!x.fav}" aria-label="Favorit: ${esc(x.name)}">${x.fav ? '★' : '☆'}</button></div>`).join('') : '<p class="empty">Her er ikke noget endnu.</p>'}</div>
+    ${finder('show-food', list.length ? list.map(({ x, u }) => `<div class="line" data-name="${esc(x.name.toLowerCase())}"><button class="row" data-act="show-${seg}" data-id="${esc(x.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${facts(u)}${u.cost ? ` · ${kr(u.cost)}` : ''}</small></span><span class="num">${perTen(u) === null ? '–' : `${nf(perTen(u))} g`}<small>pr. 10 kr.</small></span></button><button class="side ${x.fav ? '' : 'off'}" data-act="fav" data-id="${esc(x.id)}" aria-pressed="${!!x.fav}" aria-label="Favorit: ${esc(x.name)}">${x.fav ? '★' : '☆'}</button></div>`).join('') : '<p class="empty">Her er ikke noget endnu.</p>')}
     <p class="muted">Tal er pr. portion. Næring og priser er cirka-tal. Tryk på en madvare for at rette den, så den passer til din butik.</p>`;
 }
 
@@ -413,11 +413,30 @@ function addLog(type, x, amount = 1, plan, slot = guessSlot()) {
   (S.log[d] ||= []).push(e); commit();
   toast(`Tilføjet til ${slot.toLowerCase()}: ${x.name}`, () => { S.log[d] = S.log[d].filter(o => o.id !== e.id); commit(); });
 }
+/* ---------- Søgning i madlisten ---------- */
+const extra = new Map(LIBRARY.map(f => [f.id, f])); // madvarer, der kan vælges, men ikke er brugerens egne endnu
+const libFree = () => LIBRARY.filter(f => !food(f.id));
+const extraRow = (f, act) => `<div class="line"><button type="button" class="row" data-act="adopt" data-then="${act}" data-type="food" data-id="${esc(f.id)}">${icon(f.name)}<span>${esc(f.name)}<small>Pr. 100 g: ${facts(f)}</small></span></button></div>`;
+/** Søgefelt og liste. Egne madvarer vises altid, resten kommer frem, når man søger. */
+const finder = (act, rows, top = '') => `<div class="finder" data-act-name="${act}"><input class="search" type="search" aria-label="Søg" placeholder="Søg efter mad" autocomplete="off" enterkeyhint="search">${top}
+    <p class="muted hint">Søg for at finde mere end ${Math.floor(LIBRARY.length / 10) * 10} andre madvarer.</p><div class="list own">${rows}</div><div class="more"></div></div>`;
+function search(box) {
+  const q = $('.search', box).value.trim().toLowerCase(), words = q.split(/\s+/), hit = n => words.every(w => n.toLowerCase().includes(w));
+  let own = 0;
+  for (const l of box.querySelectorAll('.own [data-name]')) { l.hidden = !hit(l.dataset.name); own += !l.hidden; }
+  $('.own', box).hidden = !own; $('.hint', box).hidden = q.length > 1;
+  const more = q.length > 1 ? libFree().filter(f => hit(f.name)).sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q) || a.name.localeCompare(b.name, 'da')) : [];
+  $('.more', box).innerHTML = (more.length ? `<h3>Flere madvarer</h3><div class="list">${more.map(f => extraRow(f, box.dataset.actName)).join('')}</div>` : '')
+    + (q.length > 1 && !own && !more.length ? `<p class="empty">Ingen madvarer passer til "${esc(q)}".</p>` : '')
+    + (q.length > 1 ? '<button type="button" class="btn alt" data-act="new-food">Opret den selv</button>' : '');
+}
+function adopt(id) { if (!food(id) && extra.has(id)) S.foods.push(structuredClone(extra.get(id))); return food(id); }
+
 let pickSlot = null, swapping = null;
 function picker(act) {
   const list = all().sort((a, b) => (b.x.fav - a.x.fav) || a.x.name.localeCompare(b.x.name, 'da'));
-  return `<input id="search" type="search" aria-label="Søg" placeholder="Søg efter mad eller opskrift" autocomplete="off" style="margin:0 0 10px">${act === 'log' || (act === 'swap-to' && swapping.d === day) ? '<button type="button" class="btn alt" style="margin-bottom:10px" data-act="custom">Skriv selv</button>' : ''}
-    <div class="list">${list.map(({ type, x }) => `<div class="line" data-name="${esc(x.name.toLowerCase())}"><button type="button" class="row" data-act="${act}" data-type="${type}" data-id="${esc(x.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${type === 'recipe' ? 'Opskrift' : `${nf(x.portion)} g`} · ${facts(unit(type, x))}</small></span></button></div>`).join('')}</div>`;
+  const custom = act === 'log' || (act === 'swap-to' && swapping.d === day) ? '<button type="button" class="btn alt" style="margin-bottom:10px" data-act="custom">Skriv selv</button>' : '';
+  return finder(act, list.map(({ type, x }) => `<div class="line" data-name="${esc(x.name.toLowerCase())}"><button type="button" class="row" data-act="${act}" data-type="${type}" data-id="${esc(x.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${type === 'recipe' ? 'Opskrift' : `${nf(x.portion)} g`} · ${facts(unit(type, x))}</small></span></button></div>`).join(''), custom);
 }
 function foodForm(f) {
   const n = f || {};
@@ -429,7 +448,7 @@ function foodForm(f) {
     if (f) Object.assign(f, v); else S.foods.push({ id: uid(), fav: true, piece: null, ...v });
   });
 }
-const ingRow = (i = {}) => `<div class="ing"><select name="food" aria-label="Madvare">${[...S.foods].sort((a, b) => a.name.localeCompare(b.name, 'da')).map(f => opt(esc(f.id), esc(f.name), i.food)).join('')}</select><input name="g" inputmode="decimal" aria-label="Gram" placeholder="gram" value="${i.g ? String(i.g).replace('.', ',') : ''}"><button type="button" data-act="ing-del" aria-label="Fjern ingrediens">×</button></div>`;
+const ingRow = (i = {}) => `<div class="ing"><select name="food" aria-label="Madvare">${[...S.foods].sort((a, b) => a.name.localeCompare(b.name, 'da')).map(f => opt(esc(f.id), esc(f.name), i.food)).join('')}<optgroup label="Flere madvarer">${libFree().sort((a, b) => a.name.localeCompare(b.name, 'da')).map(f => opt(esc(f.id), esc(f.name), i.food)).join('')}</optgroup></select><input name="g" inputmode="decimal" aria-label="Gram" placeholder="gram" value="${i.g ? String(i.g).replace('.', ',') : ''}"><button type="button" data-act="ing-del" aria-label="Fjern ingrediens">×</button></div>`;
 function recipeForm(r) {
   const n = r || { portions: 4, items: [{}], steps: '' };
   open(r ? 'Ret opskrift' : 'Ny opskrift', `${field('name', 'Navn', n.name, '')}${field('portions', 'Antal portioner', n.portions)}
@@ -440,6 +459,7 @@ function recipeForm(r) {
     const v = { name: text(fd, 'name', 'Navn'), portions: need(fd, 'portions', 'Antal portioner', .5, 50), steps: String(fd.get('steps')).trim(), items };
     if (!items.length) throw new Bad('Tilføj mindst én ingrediens.');
     if (items.some(i => !(i.g > 0 && i.g <= 50000))) throw new Bad('Skriv antal gram for alle ingredienser.');
+    for (const i of items) adopt(i.food);
     if (r) Object.assign(r, v); else S.recipes.push({ id: uid(), fav: true, ...v });
   });
 }
@@ -562,6 +582,16 @@ const acts = {
   'shop-clear': () => { S.shop = S.shop.filter(i => !i.done); commit(); },
   seg: b => { seg = b.dataset.v; render(); },
   fav: b => { const x = find(seg, b.dataset.id); x.fav = !x.fav; commit(); },
+  adopt: b => {
+    const then = b.dataset.then, id = b.dataset.id, f = extra.get(id);
+    open(f.name, `<p>Pr. 100 g: ${facts(f)}</p>${field('portion', 'Hvor meget er en portion for dig? (g)', f.portion)}<button class="btn">${then === 'show-food' ? 'Gem i mine madvarer' : 'Vælg'}</button>`, fd => {
+      const g = need(fd, 'portion', 'Portion', 1, 5000);
+      adopt(id).portion = g;
+      if (then === 'show-food') { toast(`${f.name} er gemt i dine madvarer`); return; }
+      acts[then]({ dataset: { type: 'food', id } });
+      return sheet.open;
+    });
+  },
   'new-food': () => foodForm(), 'show-food': b => foodForm(food(b.dataset.id)),
   'new-recipe': () => recipeForm(), 'show-recipe': b => showRecipe(recipe(b.dataset.id)), 'edit-recipe': b => recipeForm(recipe(b.dataset.id)),
   'ing-add': () => $('#ings').insertAdjacentHTML('beforeend', ingRow()),
@@ -605,7 +635,7 @@ document.addEventListener('click', ev => {
   else if (ev.target === sheet) close();
 });
 document.addEventListener('input', ev => {
-  if (ev.target.id === 'search') { const q = ev.target.value.trim().toLowerCase(); for (const l of document.querySelectorAll('#sheet-body [data-name]')) l.hidden = !l.dataset.name.includes(q); }
+  if (ev.target.matches('.search')) search(ev.target.closest('.finder'));
 });
 document.addEventListener('pointerdown', pointChart);
 document.addEventListener('pointermove', pointChart);
@@ -637,7 +667,7 @@ document.addEventListener('submit', ev => {
   ev.preventDefault();
   const f = ev.target, fd = new FormData(f), err = f.id === 'sheet-form' ? $('#sheet-error') : $('.err', f) || f.nextElementSibling;
   try {
-    if (f.id === 'sheet-form') { if (!onSubmit) return; onSubmit(fd); close(); commit(); }
+    if (f.id === 'sheet-form') { if (!onSubmit) return; if (!onSubmit(fd)) close(); commit(); }
     if (f.id === 'shop-add') { const name = String(fd.get('name')).trim(); if (name) { S.shop.push({ id: uid(), name, done: false }); commit(); $('#shop-add input').focus(); } }
     if (f.id === 'weigh') { S.weights[today()] = need(fd, 'kg', 'Vægt', 30, 300); commit(); toast('Din vægt er gemt.'); }
     if (f.id === 'targets') { S.targets = { kcal: need(fd, 'kcal', 'Kalorier', 500, 10000), protein: need(fd, 'protein', 'Protein', 10, 500) }; commit(); toast('Dagsmålet er gemt.'); }
