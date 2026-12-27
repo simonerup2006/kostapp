@@ -1,6 +1,6 @@
 'use strict';
 const KEY = 'kostapp.v1';
-const SLOTS = ['Morgenmad', 'Frokost', 'Aftensmad', 'Snack'];
+const SLOTS = ['Morgenmad', 'Frokost', 'Mellemmåltid 1', 'Aftensmad', 'Mellemmåltid 2'];
 const DAYS = ['Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'];
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -21,14 +21,16 @@ const nice = (s, o = { weekday: 'long', day: 'numeric', month: 'short' }) => {
 };
 
 /* ---------- Data ---------- */
-const fresh = () => ({ v: 1, foods: structuredClone(START_FOODS), recipes: structuredClone(START_RECIPES), log: {}, plan: {}, shop: [], profile: null, targets: null, weights: {}, lastBackup: null, snooze: null });
+const fresh = () => ({ v: 1, foods: structuredClone(START_FOODS), recipes: structuredClone(START_RECIPES), log: {}, plan: {}, shop: [], profile: null, targets: null, weights: {}, lastBackup: null, snooze: null, fixed: null, lists: [], taskDone: {}, planSeen: false });
 const valid = s => s && s.v === 1 && Array.isArray(s.foods) && Array.isArray(s.recipes) && Array.isArray(s.shop)
   && s.log && typeof s.log === 'object' && s.plan && typeof s.plan === 'object';
 /** Tilføjer felter, som ældre data og kopier mangler. */
 function upgrade(s) {
   const w = s.weights && typeof s.weights === 'object' ? s.weights : {};
   s.weights = Object.fromEntries(Object.entries(w).filter(([d, kg]) => /^\d{4}-\d\d-\d\d$/.test(d) && kg > 0));
-  s.lastBackup ??= null; s.snooze ??= null;
+  s.lastBackup ??= null; s.snooze ??= null; s.fixed ??= null; s.taskDone ??= {}; s.planSeen ??= false;
+  if (!Array.isArray(s.lists)) s.lists = [];
+  for (const d in s.plan) for (const p of s.plan[d]) if (!SLOTS.includes(p.slot)) p.slot = 'Mellemmåltid 1';
   return s;
 }
 let S = fresh();
@@ -63,6 +65,59 @@ const grams = (f, g) => f.piece ? `${nf(g / f.piece, 1)} stk.` : `${nf(g)} g`;
 const all = () => [...S.recipes.map(x => ({ type: 'recipe', x })), ...S.foods.map(x => ({ type: 'food', x }))];
 const facts = u => `${nf(u.kcal)} kcal · ${nf(u.protein)} g protein`;
 
+/* ---------- Fast ugeplan ----------
+   S.fixed = { items: [{ wd, slot, type, ref, amount, from }], filled: [mandage, der er fyldt], tasks: [{ id, wd, text, go, from }] }
+   Hver uge fyldes én gang fra items, så rettelser på enkelte dage bliver stående. */
+const eaten = (d, p) => (S.log[d] || []).some(e => e.plan === p.id);
+const same = (a, b) => a.slot === b.slot && a.type === b.type && a.ref === b.ref;
+function place(mon, t) {
+  const d = addDays(mon, t.wd), list = S.plan[d] || [];
+  if (d < t.from || list.some(p => p.slot === t.slot && (!p.fixed || same(p, t)))) return;
+  (S.plan[d] ||= []).push({ id: uid(), slot: t.slot, type: t.type, ref: t.ref, amount: t.amount, fixed: true });
+}
+function fill(mon) {
+  if (!S.fixed || mon < monday(today()) || S.fixed.filled.includes(mon)) return;
+  S.fixed.filled.push(mon);
+  for (const t of S.fixed.items) place(mon, t);
+}
+function fillWeeks() { if (!S.fixed || blocked) return; const m = monday(today()); fill(m); fill(addDays(m, 7)); save(); }
+const wdOf = d => (toDate(d).getDay() + 6) % 7;
+const tasksOn = d => (S.fixed?.tasks || []).filter(t => t.wd === wdOf(d) && d >= t.from);
+function addFixed(t) {
+  S.fixed ||= { items: [], filled: [], tasks: [] };
+  S.fixed.items.push(t);
+  for (const m of S.fixed.filled) if (m >= monday(today())) place(m, t);
+  fill(monday(t.from)); fillWeeks();
+}
+function useKostplan() {
+  const from = today() > KOSTPLAN.start ? today() : KOSTPLAN.start, k = structuredClone(KOSTPLAN);
+  for (const f of [...k.foods, ...structuredClone(START_FOODS)]) if (!food(f.id) && (k.foods.includes(f) || k.recipes.some(r => r.items.some(i => i.food === f.id)))) S.foods.push(f);
+  for (const x of k.recipes) if (!recipe(x.id)) S.recipes.push(x);
+  S.fixed = { items: k.week.map(t => ({ ...t, from })), filled: [], tasks: k.tasks.map(([wd, text, go]) => ({ id: uid(), wd, text, go: go || null, from })) };
+  S.lists = k.lists; S.targets = { kcal: k.kcal, protein: S.targets?.protein || k.protein }; S.planSeen = true;
+  fillWeeks(); fill(monday(from)); week = monday(from);
+}
+
+/* ---------- Billeder (ligger i telefonens database, ikke i localStorage) ---------- */
+const photos = new Map(); // dato -> jpeg som data-URL
+const isPhoto = (d, u) => /^\d{4}-\d\d-\d\d$/.test(d) && typeof u === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(u);
+const photoDb = new Promise((ok, no) => {
+  const q = indexedDB.open('kostapp', 1);
+  q.onupgradeneeded = () => q.result.createObjectStore('photos'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error);
+});
+const photoTx = fn => photoDb.then(db => new Promise((ok, no) => { const t = db.transaction('photos', 'readwrite'); fn(t.objectStore('photos')); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); }));
+const photosReady = photoTx(st => { st.openCursor().onsuccess = e => { const c = e.target.result; if (c) { photos.set(c.key, c.value); c.continue(); } }; }).catch(() => {});
+async function shrink(file) {
+  const url = URL.createObjectURL(file), img = new Image();
+  try {
+    img.src = url; await img.decode();
+    const k = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .8);
+  } finally { URL.revokeObjectURL(url); }
+}
+
 /* ---------- Madikoner ---------- */
 // Første match vinder. [ord i navnet, ikon, farvegruppe]
 const ICONS = [
@@ -70,7 +125,7 @@ const ICONS = [
   [/pasta|lasagne|spag|nudl/, '🍝', 'meat'], [/burger/, '🍔', 'meat'], [/pizza/, '🍕', 'meat'], [/brød|bolle|toast/, '🍞', 'grain'],
   [/kylling|kalkun/, '🍗', 'meat'], [/okse|bøf|kød(?!e)/, '🥩', 'meat'], [/svin|flæsk|bacon|skinke/, '🥓', 'meat'],
   [/(^|[ ,])tun|laks|makrel|fisk|torsk/, '🐟', 'dairy'], [/(^|[ ,])æg/, '🥚', 'grain'], [/banan/, '🍌', 'grain'], [/æble/, '🍎', 'meat'], [/bær/, '🫐', 'misc'],
-  [/peanut|nød|mandl/, '🥜', 'grain'], [/kokos/, '🥥', 'dairy'], [/skyr|yoghurt|hytteost/, '🥣', 'dairy'], [/(^|[ ,])ost/, '🧀', 'grain'], [/mælk/, '🥛', 'dairy'],
+  [/nutella|choko/, '🍫', 'misc'], [/peanut|nød|mandl/, '🥜', 'grain'], [/kokos/, '🥥', 'dairy'], [/skyr|yoghurt|hytteost/, '🥣', 'dairy'], [/(^|[ ,])ost/, '🧀', 'grain'], [/mælk/, '🥛', 'dairy'],
   [/linse|bønne|kikær/, '🫘', 'meat'], [/(^|[ ,])ris/, '🍚', 'dairy'], [/kartof/, '🥔', 'grain'], [/tomat/, '🍅', 'meat'], [/løg/, '🧅', 'misc'],
   [/guler/, '🥕', 'grain'], [/grønt|grøntsag|salat|broccoli|spinat|ært/, '🥦', 'veg'], [/avocado/, '🥑', 'veg'], [/havre|mysli|müsli/, '🌾', 'grain'],
   [/olie/, '🫒', 'veg'], [/smør/, '🧈', 'grain'], [/protein|whey/, '💪', 'misc'], [/kaffe/, '☕', 'grain'],
@@ -102,23 +157,30 @@ function stat(key, value, goal, u, label) {
 function viewToday() {
   const log = S.log[day] || [], t = sum(log.map(e => times(e, e.amount)));
   const goal = S.targets || {}, isToday = day === today();
-  const planned = (S.plan[day] || []).filter(p => !log.some(e => e.plan === p.id));
+  const planned = (S.plan[day] || []).filter(p => !eaten(day, p)), cost = log.reduce((a, e) => a + (e.cost || 0) * e.amount, 0);
+  const tasks = tasksOn(day), ticked = S.taskDone[day] || [];
+  const meal = (name, plan, ate) => `<section class="meal"><div class="slot"><h3>${name}</h3>${ate.length ? `<small>${nf(ate.reduce((a, e) => a + e.kcal * e.amount, 0))} kcal</small>` : ''}${SLOTS.includes(name) ? `<button class="quiet" data-act="pick-log" data-slot="${name}" aria-label="Tilføj til ${name}">Tilføj</button>` : ''}</div>
+    ${ate.map(e => `<div class="line done"><button class="box" data-act="uneat" data-id="${esc(e.id)}" role="checkbox" aria-checked="true" aria-label="Spist: ${esc(e.name)}"><span class="tick">✓</span></button><button class="row" data-act="entry" data-id="${esc(e.id)}">${icon(e.name)}<span>${esc(e.name)}<small>${amountText(e)}</small></span><span class="num">${nf(e.kcal * e.amount)} kcal<small>${nf(e.protein * e.amount)} g protein</small></span></button></div>`).join('')}
+    ${plan.map(p => { const x = find(p.type, p.ref); return `<div class="line"><button class="box" data-act="eat" data-id="${esc(p.id)}" role="checkbox" aria-checked="false" aria-label="Spist: ${esc(x.name)}"><span class="tick"></span></button><button class="row" data-act="plan-item" data-day="${day}" data-id="${esc(p.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${facts(times(unit(p.type, x), p.amount))}</small></span></button><button class="side" data-act="swap" data-day="${day}" data-id="${esc(p.id)}" aria-label="Skift ${esc(x.name)}">Skift</button></div>`; }).join('')}</section>`;
+  const other = log.filter(e => !SLOTS.includes(e.slot));
   const favs = all().filter(i => i.x.fav);
   return `<header class="hero"><div class="head"><h1>${isToday ? 'I dag' : nice(day)}</h1><div>
       <button class="arrow" data-act="day" data-n="-1" aria-label="Forrige dag">‹</button>
       <button class="arrow" data-act="day" data-n="1" aria-label="Næste dag">›</button></div></div>
     <div class="today"><svg viewBox="0 0 140 140" aria-hidden="true">${ring('kcal', t.kcal, goal.kcal, 60)}${ring('protein', t.protein, goal.protein, 42)}</svg>
       <div>${stat('kcal', t.kcal, goal.kcal, 'kcal', 'kcal')}${stat('protein', t.protein, goal.protein, 'g', 'g protein')}</div></div>
-    ${log.length && t.cost ? `<p class="cost">Dagens mad koster ${kr(t.cost)}</p>` : ''}
+    ${cost ? `<p class="cost">Dagens mad koster ${kr(cost)}${log.some(e => !e.cost) ? ' Noget er uden pris.' : ''}</p>` : ''}
     ${S.targets ? '' : '<button class="btn" data-act="goal">Beregn dit dagsmål</button>'}</header>
     ${isToday && backupDue() ? `<section class="card"><h3>Tid til en kopi</h3><p class="muted" style="margin-top:4px">${S.lastBackup ? `Det er ${between(S.lastBackup, today())} dage siden, du sidst gemte en.` : 'Du har ikke gemt en kopi endnu.'} Vælg Arkivér i Filer og derefter iCloud Drive.</p>
       <div class="two"><button class="btn" data-act="export">Gem en kopi</button><button class="btn alt" style="margin:0" data-act="snooze">I morgen</button></div></section>` : ''}
-    ${planned.length ? `<h2>På planen</h2><div class="list">${planned.map(p => { const x = find(p.type, p.ref); return `<div class="line"><div class="row">${icon(x.name)}<span>${esc(x.name)}<small>${p.slot} · ${facts(times(unit(p.type, x), p.amount))}</small></span></div><button class="side" data-act="eat" data-id="${esc(p.id)}">Spist</button></div>`; }).join('')}</div>` : ''}
-    <h2>Favoritter</h2>
-    ${favs.length ? `<div class="favs">${favs.map(({ type, x }) => { const u = unit(type, x); return `<button class="t-${look(x.name)[2]}" data-act="log" data-type="${type}" data-id="${esc(x.id)}"><i aria-hidden="true">${look(x.name)[1]}</i><b>${esc(x.name)}</b><small>${facts(u)}</small></button>`; }).join('')}</div>` : '<p class="muted">Tryk på stjernen under Mad for at få en favorit her.</p>'}
-    <button class="btn alt" style="margin-top:12px" data-act="pick-log">Find andet mad</button>
-    <h2>Spist</h2><div class="list">${log.length ? log.map(e => `<div class="line"><button class="row" data-act="entry" data-id="${esc(e.id)}">${icon(e.name)}<span>${esc(e.name)}<small>${amountText(e)}</small></span><span class="num">${nf(e.kcal * e.amount)} kcal<small>${nf(e.protein * e.amount)} g protein</small></span></button></div>`).join('') : '<p class="empty">Intet endnu. Tryk på en favorit for at tilføje en portion.</p>'}</div>`;
+    ${!S.fixed && !S.planSeen ? `<section class="card"><h3>Din kostplan er klar</h3><p class="muted" style="margin-top:4px">Fem måltider om dagen, ca. 3.200 kcal, med indkøbslister og gøremål. Dit dagsmål bliver sat til 3.200 kcal.</p><div class="two"><button class="btn" data-act="use-plan">Brug planen</button><button class="btn alt" style="margin:0" data-act="skip-plan">Ikke nu</button></div></section>` : ''}
+    ${tasks.length ? `<h2>Gøremål</h2><div class="list">${tasks.map(k => { const on = ticked.includes(k.id); return `<div class="line ${on ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${on}" data-act="task" data-id="${esc(k.id)}"><span class="tick">${on ? '✓' : ''}</span><span class="label">${esc(k.text)}</span></button>${['shop', 'me'].includes(k.go) ? `<button class="side" data-act="open-task" data-go="${k.go}">Åbn</button>` : ''}</div>`; }).join('')}</div>` : ''}
+    <h2>Måltider</h2><div class="list">${SLOTS.map(n => meal(n, planned.filter(p => p.slot === n), log.filter(e => e.slot === n))).join('')}${other.length ? meal('Andet', [], other) : ''}</div>
+    <h2>Favoritter</h2><p class="muted">Et tryk tilføjer en portion til ${guessSlot().toLowerCase()}.</p>
+    ${favs.length ? `<div class="favs">${favs.map(({ type, x }) => { const u = unit(type, x); return `<button class="t-${look(x.name)[2]}" data-act="log" data-type="${type}" data-id="${esc(x.id)}"><i aria-hidden="true">${look(x.name)[1]}</i><b>${esc(x.name)}</b><small>${facts(u)}</small></button>`; }).join('')}</div>` : '<p class="muted">Tryk på stjernen under Mad for at få en favorit her.</p>'}`;
 }
+/** Måltid ud fra klokken, når man trykker på en favorit. */
+const guessSlot = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; return SLOTS[h < 10.5 ? 0 : h < 14 ? 1 : h < 17 ? 2 : h < 20.5 ? 3 : 4]; };
 const amountText = e => e.g ? `${nf(e.g * e.amount)} g` : `${nf(e.amount, 2)} ${e.amount === 1 ? 'portion' : 'portioner'}`;
 
 function viewPlan() {
@@ -126,14 +188,15 @@ function viewPlan() {
   return `<header class="hero"><div class="head"><h1>${week === monday(today()) ? 'Denne uge' : `${nice(week, o)} – ${nice(end, o)}`}</h1><div>
       <button class="arrow" data-act="week" data-n="-7" aria-label="Forrige uge">‹</button>
       <button class="arrow" data-act="week" data-n="7" aria-label="Næste uge">›</button></div></div>
-    <div class="week">${DAYS.map((n, i) => { const d = addDays(week, i), c = (S.plan[d] || []).length; return `<button data-act="jump" data-day="${d}" ${d === today() ? 'class="now"' : ''} aria-label="${nice(d)}, ${c} på planen"><small>${n}</small><b>${toDate(d).getDate()}</b><i>${'•'.repeat(Math.min(3, c))}</i></button>`; }).join('')}</div>
+    <div class="week">${DAYS.map((n, i) => { const d = addDays(week, i), l = S.plan[d] || [], c = l.length, ok = c && l.every(p => eaten(d, p)); return `<button data-act="jump" data-day="${d}" ${d === today() ? 'class="now"' : ''} aria-label="${nice(d)}, ${c} på planen${ok ? ', alt er spist' : ''}"><small>${n}</small><b>${toDate(d).getDate()}</b><i>${ok ? '✓' : '•'.repeat(Math.min(3, c))}</i></button>`; }).join('')}</div>
     <button class="btn" data-act="pick-plan" data-day="${today() > week && today() <= end ? today() : week}">Planlæg et måltid</button></header>
     ${DAYS.map((_, i) => {
       const d = addDays(week, i), list = [...(S.plan[d] || [])].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
       const t = sum(list.map(p => times(unit(p.type, find(p.type, p.ref)), p.amount)));
-      return `<h2 id="d-${d}">${nice(d)}${d === today() ? ' (i dag)' : ''}</h2><div class="list">${list.map(p => `<div class="line"><button class="row" data-act="plan-item" data-day="${d}" data-id="${esc(p.id)}">${icon(find(p.type, p.ref).name)}<span>${esc(find(p.type, p.ref).name)}<small>${p.slot}${p.amount === 1 ? '' : ` · ${nf(p.amount, 2)} portioner`}</small></span></button></div>`).join('')}
+      return `<h2 id="d-${d}">${nice(d)}${d === today() ? ' (i dag)' : ''}</h2><div class="list">${list.map(p => `<div class="line"><button class="row" data-act="plan-item" data-day="${d}" data-id="${esc(p.id)}">${icon(find(p.type, p.ref).name)}<span>${esc(find(p.type, p.ref).name)}<small>${p.slot}${p.amount === 1 ? '' : ` · ${nf(p.amount, 2)} portioner`}${eaten(d, p) ? ' · spist' : ''}</small></span></button>${eaten(d, p) ? '' : `<button class="side" data-act="swap" data-day="${d}" data-id="${esc(p.id)}" aria-label="Skift ${esc(find(p.type, p.ref).name)}">Skift</button>`}</div>`).join('')}
         <div class="line"><button class="row" data-act="pick-plan" data-day="${d}"><span class="add">Tilføj</span><small class="num">${list.length ? facts(t) : ''}</small></button></div></div>`;
-    }).join('')}`;
+    }).join('')}
+    <h2>Fast ugeplan</h2>${S.fixed ? `<p class="muted">Planen gentages hver uge.</p><button class="btn alt" data-act="tasks">Ret faste gøremål</button><button class="quiet danger" data-act="stop-plan">Stop den faste plan</button>` : '<p class="muted">Kostplanen til vægtøgning med fem måltider om dagen.</p><button class="btn" data-act="use-plan">Brug planen</button>'}`;
 }
 
 function shopInfo(i) {
@@ -150,6 +213,7 @@ function viewShop() {
   return `<header class="hero"><div class="head"><h1>Indkøb</h1>${items.some(i => i.done) ? '<button class="quiet" data-act="shop-clear">Fjern købte</button>' : ''}</div>
     ${items.length ? `<div class="basket"><strong>${left.length ? `${left.length} ${left.length === 1 ? 'vare' : 'varer'} tilbage` : 'Alt er købt 🎉'}</strong><span>${cost ? kr(cost) : ''}</span></div><div class="bar"><i style="width:${(items.length - left.length) / items.length * 100}%"></i></div>` : ''}
     <button class="btn" data-act="shop-plan">Hent varer til de næste 7 dage</button></header>
+    ${S.lists.length ? `<div class="two" style="margin-bottom:14px">${S.lists.map((l, i) => `<button class="btn alt" style="margin:0" data-act="shop-list" data-i="${i}">${esc(l.name)}s liste<br><small>${kr(l.cost)}</small></button>`).join('')}</div>` : ''}
     <form class="adder" id="shop-add"><input name="name" aria-label="Ny vare" placeholder="Tilføj en vare" autocomplete="off" enterkeyhint="done"><button class="btn alt">Tilføj</button></form>
     <div class="list">${items.length ? items.map(i => `<div class="line ${i.done ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${!!i.done}" data-act="shop-tick" data-id="${esc(i.id)}"><span class="tick">${i.done ? '✓' : ''}</span>${icon(i.name)}<span><span class="label">${esc(i.name)}</span><small>${shopInfo(i).text}</small></span></button><button class="side off" data-act="shop-del" data-id="${esc(i.id)}" aria-label="Slet ${esc(i.name)}">×</button></div>`).join('') : '<p class="empty">Listen er tom. Planlæg nogle måltider, og hent varerne herfra.</p>'}</div>`;
 }
@@ -258,8 +322,21 @@ function viewTrend() {
 
 function viewMe() {
   return `<header class="hero"><div class="head"><h1>Udvikling</h1></div>
-    <div class="seg"><button data-act="me-seg" data-v="trend" aria-pressed="${meSeg === 'trend'}">Udvikling</button><button data-act="me-seg" data-v="goal" aria-pressed="${meSeg === 'goal'}">Mål og kopi</button></div></header>
-    ${meSeg === 'trend' ? viewTrend() : viewGoal()}`;
+    <div class="seg"><button data-act="me-seg" data-v="trend" aria-pressed="${meSeg === 'trend'}">Kurver</button><button data-act="me-seg" data-v="photo" aria-pressed="${meSeg === 'photo'}">Billeder</button><button data-act="me-seg" data-v="goal" aria-pressed="${meSeg === 'goal'}">Mål og kopi</button></div></header>
+    ${{ trend: viewTrend, photo: viewPhotos, goal: viewGoal }[meSeg]()}`;
+}
+let compare = [null, null];
+function viewPhotos() {
+  const ds = [...photos.keys()].sort(), long = { day: 'numeric', month: 'short', year: 'numeric' };
+  const near = d => weighIns().filter(w => Math.abs(between(w.d, d)) <= 3).sort((a, b) => Math.abs(between(a.d, d)) - Math.abs(between(b.d, d)))[0];
+  if (!photos.has(compare[0])) compare[0] = ds[0];
+  if (!photos.has(compare[1])) compare[1] = ds.at(-1);
+  const [a, b] = compare, wa = a && near(a), wb = b && near(b);
+  return `<section class="card"><h3>${photos.has(today()) ? 'Dagens billede er gemt' : 'Ugens billede'}</h3><p class="muted" style="margin-top:4px">Tag det samme sted, i samme lys og på samme tid, gerne søndag morgen. Billederne bliver på telefonen.</p>
+      <button class="btn" data-act="photo">${photos.has(today()) ? 'Tag et nyt i stedet' : 'Tag billede'}</button><input type="file" id="photo" accept="image/*" hidden></section>
+    ${ds.length > 1 ? `<section class="card"><h3>Sammenlign</h3><div class="pair">${[a, b].map((d, i) => `<div><img src="${photos.get(d)}" alt="Billede fra ${nice(d, long)}"><select data-compare="${i}" aria-label="${i ? 'Efter' : 'Før'}">${ds.map(o => opt(o, nice(o, long), d)).join('')}</select></div>`).join('')}</div>
+      <p style="margin:12px 0 0">${Math.abs(between(a, b))} dage imellem${wa && wb && wa !== wb ? `, ${signed((wb.kg - wa.kg) * (a < b ? 1 : -1))} kg` : ''}.</p></section>` : ds.length ? '<p class="muted">Når du har to billeder, kan du sammenligne dem her. Forskellen er tydeligst med mindst fire uger imellem.</p>' : ''}
+    ${ds.length ? `<h2>Alle billeder</h2><div class="shots">${[...ds].reverse().map(d => `<button data-act="photo-show" data-day="${d}"><img src="${photos.get(d)}" alt=""><small>${nice(d, { day: 'numeric', month: 'short' })}</small></button>`).join('')}</div>` : ''}`;
 }
 function viewGoal() {
   const p = { ...S.profile, weight: weighIns().at(-1)?.kg ?? S.profile?.weight }, t = S.targets || {};
@@ -272,7 +349,7 @@ function viewGoal() {
     <form class="card" id="targets" novalidate><h3 style="margin-bottom:12px">Dagsmål</h3><div class="two">${field('kcal', 'Kalorier (kcal)', t.kcal, 'inputmode="numeric"')}${field('protein', 'Protein (g)', t.protein, 'inputmode="numeric"')}</div>
       <button class="btn alt">Gem dagsmål</button><p class="err" role="alert"></p>
       <p class="muted" style="margin:12px 0 0">Det er et skøn for voksne. Vej dig hver uge: Stiger vægten ikke efter 2-3 uger, så læg 200 kcal til.</p></form>
-    <h2>Sikkerhedskopi</h2><p class="muted">Dine data ligger kun på denne telefon. ${S.lastBackup ? `Sidste kopi: ${nice(S.lastBackup, { day: 'numeric', month: 'long' }).toLowerCase()}.` : 'Du har ikke gemt en kopi endnu.'} Appen minder dig om det hver uge.</p>
+    <h2>Sikkerhedskopi</h2><p class="muted">Dine data og billeder ligger kun på denne telefon, og begge dele kommer med i kopien. ${S.lastBackup ? `Sidste kopi: ${nice(S.lastBackup, { day: 'numeric', month: 'long' }).toLowerCase()}.` : 'Du har ikke gemt en kopi endnu.'} Appen minder dig om det hver uge.</p>
     <button class="btn alt" data-act="export">Gem en kopi</button><button class="btn alt" data-act="import">Hent en kopi ind</button><input type="file" id="file" accept=".json,application/json" hidden>`;
 }
 
@@ -304,14 +381,15 @@ function need(fd, name, label, min, max, optional) {
 function text(fd, name, label) { const s = String(fd.get(name) || '').trim(); if (!s) throw new Bad(`${label} mangler.`); return s; }
 
 /* ---------- Handlinger ---------- */
-function addLog(type, x, amount = 1, plan) {
-  const d = day, e = { id: uid(), name: x.name, amount, g: type === 'food' ? x.portion : null, plan: plan || null, ...unit(type, x) };
+function addLog(type, x, amount = 1, plan, slot = guessSlot()) {
+  const d = day, e = { id: uid(), name: x.name, amount, g: type === 'food' ? x.portion : null, plan: plan || null, slot, ...unit(type, x) };
   (S.log[d] ||= []).push(e); commit();
-  toast(`${x.name} er tilføjet`, () => { S.log[d] = S.log[d].filter(o => o.id !== e.id); commit(); });
+  toast(`Tilføjet til ${slot.toLowerCase()}: ${x.name}`, () => { S.log[d] = S.log[d].filter(o => o.id !== e.id); commit(); });
 }
+let pickSlot = null, swapping = null;
 function picker(act) {
   const list = all().sort((a, b) => (b.x.fav - a.x.fav) || a.x.name.localeCompare(b.x.name, 'da'));
-  return `<input id="search" type="search" aria-label="Søg" placeholder="Søg efter mad eller opskrift" autocomplete="off" style="margin:0 0 10px">
+  return `<input id="search" type="search" aria-label="Søg" placeholder="Søg efter mad eller opskrift" autocomplete="off" style="margin:0 0 10px">${act === 'log' || (act === 'swap-to' && swapping.d === day && tab === 'today') ? '<button type="button" class="btn alt" style="margin-bottom:10px" data-act="custom">Skriv selv</button>' : ''}
     <div class="list">${list.map(({ type, x }) => `<div class="line" data-name="${esc(x.name.toLowerCase())}"><button type="button" class="row" data-act="${act}" data-type="${type}" data-id="${esc(x.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${type === 'recipe' ? 'Opskrift' : `${nf(x.portion)} g`} · ${facts(unit(type, x))}</small></span></button></div>`).join('')}</div>`;
 }
 function foodForm(f) {
@@ -350,10 +428,10 @@ function planForm(type, x) {
   const w = monday(planDay);
   open(x.name, `<label>Måltid<select name="slot">${SLOTS.map(s => opt(s, s, type === 'recipe' && x.portions > 1 ? 'Aftensmad' : 'Morgenmad')).join('')}</select></label>
     <div class="field">Dage<div class="chips">${DAYS.map((n, i) => { const d = addDays(w, i); return `<label><input type="checkbox" name="day" value="${d}" ${d === planDay ? 'checked' : ''}><span>${n}</span></label>`; }).join('')}</div></div>
-    ${field('amount', 'Portioner pr. dag', 1)}<button class="btn">Sæt på planen</button>`, fd => {
+    ${field('amount', 'Portioner pr. dag', 1)}<label class="yes"><input type="checkbox" name="repeat">Gentag hver uge</label><button class="btn">Sæt på planen</button>`, fd => {
     const days = fd.getAll('day'), amount = need(fd, 'amount', 'Portioner', .1, 20);
     if (!days.length) throw new Bad('Vælg mindst én dag.');
-    for (const d of days) (S.plan[d] ||= []).push({ id: uid(), slot: fd.get('slot'), type, ref: x.id, amount });
+    for (const d of days) if (fd.get('repeat')) addFixed({ wd: wdOf(d), slot: fd.get('slot'), type, ref: x.id, amount, from: d }); else (S.plan[d] ||= []).push({ id: uid(), slot: fd.get('slot'), type, ref: x.id, amount });
     toast(`${x.name} er sat på planen`);
   });
 }
@@ -363,6 +441,7 @@ function shopFromPlan() {
     const d = addDays(today(), i);
     for (const p of S.plan[d] || []) {
       if ((S.log[d] || []).some(e => e.plan === p.id)) continue;
+      if (p.ref === 'hjemme') continue;
       const x = find(p.type, p.ref), parts = p.type === 'food' ? [{ food: x.id, g: x.portion }] : x.items.map(o => ({ food: o.food, g: o.g / x.portions }));
       for (const o of parts) need[o.food] = (need[o.food] || 0) + o.g * p.amount;
     }
@@ -373,29 +452,80 @@ function shopFromPlan() {
   S.shop = [...ids.map(id => { const g = Math.round(need[id]), o = old.find(i => i.food === id); return { id: o?.id || uid(), food: id, name: food(id).name, g, done: !!o?.done && o.g >= g }; }), ...S.shop.filter(i => !i.food)];
   commit(); toast('Listen er opdateret. Slet det, du har i forvejen.');
 }
-const dropPlan = (type, id) => { for (const d in S.plan) S.plan[d] = S.plan[d].filter(p => !(p.type === type && p.ref === id)); };
+const dropPlan = (type, id) => { for (const d in S.plan) S.plan[d] = S.plan[d].filter(p => !(p.type === type && p.ref === id)); if (S.fixed) S.fixed.items = S.fixed.items.filter(p => !(p.type === type && p.ref === id)); };
 
 const acts = {
   close, undo: () => { $('#toast').classList.remove('on'); undo?.(); undo = null; },
   jump: b => document.getElementById('d-' + b.dataset.day).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }),
   day: b => { day = addDays(day, +b.dataset.n); render(); },
-  week: b => { week = addDays(week, +b.dataset.n); render(); },
-  log: b => { if (sheet.open) close(); addLog(b.dataset.type, find(b.dataset.type, b.dataset.id)); },
-  eat: b => { const p = S.plan[day].find(p => p.id === b.dataset.id); addLog(p.type, find(p.type, p.ref), p.amount, p.id); },
-  'pick-log': () => open('Tilføj mad', picker('log')),
+  week: b => { week = addDays(week, +b.dataset.n); fill(week); commit(); },
+  log: b => { const slot = sheet.open ? pickSlot : guessSlot(); if (sheet.open) close(); addLog(b.dataset.type, find(b.dataset.type, b.dataset.id), 1, null, slot); },
+  eat: b => { const p = S.plan[day].find(p => p.id === b.dataset.id); addLog(p.type, find(p.type, p.ref), p.amount, p.id, p.slot); },
+  uneat: b => { S.log[day] = S.log[day].filter(e => e.id !== b.dataset.id); commit(); },
+  'pick-log': b => { pickSlot = b.dataset.slot; swapping = null; open(`Tilføj til ${pickSlot.toLowerCase()}`, picker('log')); },
+  custom: () => {
+    const p = swapping?.p, slot = p?.slot || pickSlot, d = day;
+    open('Skriv selv', `${field('name', 'Hvad spiste du?', '', '')}<div class="two">${field('kcal', 'Kalorier (kcal)')}${field('protein', 'Protein (g)')}</div><button class="btn">Gem som spist</button>`, fd => {
+      (S.log[d] ||= []).push({ id: uid(), name: text(fd, 'name', 'Navn'), kcal: need(fd, 'kcal', 'Kalorier', 0, 6000), protein: need(fd, 'protein', 'Protein', 0, 400), cost: null, amount: 1, g: null, slot, plan: p?.id || null });
+    });
+  },
+  swap: b => { const d = b.dataset.day; swapping = { d, p: S.plan[d].find(p => p.id === b.dataset.id) }; open(`Skift ${find(swapping.p.type, swapping.p.ref).name}`, picker('swap-to')); },
+  'swap-to': b => {
+    const { d, p } = swapping, old = { ...p }, to = { type: b.dataset.type, ref: b.dataset.id }, was = find(p.type, p.ref).name, wd = wdOf(d);
+    const apply = scope => {
+      const hit = (t, w) => same(t, old) && (scope === 'all' || w === wd);
+      Object.assign(p, to, { amount: 1 });
+      if (scope === 'one') return;
+      for (const t of S.fixed.items) if (hit(t, t.wd)) Object.assign(t, to, { amount: 1 });
+      for (const o in S.plan) if (o > d) for (const q of S.plan[o]) if (q.fixed && hit(q, wdOf(o)) && !eaten(o, q)) Object.assign(q, to, { amount: 1 });
+    };
+    if (!p.fixed || !S.fixed) { apply('one'); close(); commit(); return; }
+    open(find(to.type, to.ref).name, `<p>I stedet for ${esc(was)}.</p><label>Hvornår?<select name="scope">${opt('one', `Kun ${nice(d).toLowerCase()}`)}${opt('day', `Hver ${nice(d, { weekday: 'long' }).toLowerCase()} fra nu af`)}${opt('all', `Alle dage med ${esc(was)} fra nu af`)}</select></label><button class="btn">Skift</button>`, fd => apply(fd.get('scope')));
+  },
+  'use-plan': () => { useKostplan(); if (tab === 'today' && KOSTPLAN.start > today()) go('plan'); commit(); toast(`Kostplanen er lagt ind fra ${nice(S.fixed.items[0].from).toLowerCase()}`); },
+  'skip-plan': () => { S.planSeen = true; commit(); toast('Du finder kostplanen nederst under Plan.'); },
+  'stop-plan': () => {
+    if (!confirm('Stop den faste plan? Kommende måltider fra planen og faste gøremål bliver fjernet. Det, du har spist, bliver stående.')) return;
+    for (const d in S.plan) if (d >= today()) S.plan[d] = S.plan[d].filter(p => !p.fixed || eaten(d, p));
+    S.fixed = null; commit();
+  },
+  task: b => { const l = S.taskDone[day] || [], id = b.dataset.id; S.taskDone[day] = l.includes(id) ? l.filter(i => i !== id) : [...l, id]; commit(); },
+  'open-task': b => { if (b.dataset.go === 'me') meSeg = 'trend'; go(b.dataset.go); },
+  tasks: () => open('Faste gøremål', `<div class="list">${[...S.fixed.tasks].sort((a, b) => a.wd - b.wd).map(t => `<div class="line"><div class="row"><span>${esc(t.text)}<small>Hver ${nice(addDays(monday(today()), t.wd), { weekday: 'long' }).toLowerCase()}</small></span></div><button type="button" class="side off" data-act="task-del" data-id="${esc(t.id)}" aria-label="Slet ${esc(t.text)}">×</button></div>`).join('')}</div>
+    <h3 style="margin:18px 0 12px">Nyt gøremål</h3>${field('text', 'Hvad skal du?', '', '')}<label>Ugedag<select name="wd">${DAYS.map((_, i) => opt(i, nice(addDays(monday(today()), i), { weekday: 'long' }))).join('')}</select></label><button class="btn">Tilføj</button>`,
+    fd => { S.fixed.tasks.push({ id: uid(), wd: +fd.get('wd'), text: text(fd, 'text', 'Teksten'), go: null, from: today() }); }),
+  'task-del': b => { S.fixed.tasks = S.fixed.tasks.filter(t => t.id !== b.dataset.id); commit(); acts.tasks(); },
+  'shop-list': b => {
+    const names = S.lists[+b.dataset.i].items;
+    S.shop = [...S.shop.filter(i => i.food || !names.includes(i.name)), ...names.map(name => ({ id: uid(), name, done: false }))];
+    commit(); toast('Listen er tilføjet. Slet det, du har i forvejen.');
+  },
+  photo: () => $('#photo').click(),
+  'photo-show': b => { const d = b.dataset.day; open(nice(d), `<img class="full" src="${photos.get(d)}" alt="Billede fra ${nice(d)}"><button type="button" class="quiet danger" data-act="photo-del" data-day="${d}">Slet billede</button>`); },
+  'photo-del': async b => {
+    if (!confirm('Slet billedet? Det kan ikke fortrydes.')) return;
+    const d = b.dataset.day;
+    try { await photoTx(st => st.delete(d)); photos.delete(d); close(); render(); } catch { toast('Billedet kunne ikke slettes.'); }
+  },
   'pick-plan': b => { planDay = b.dataset.day; open('Planlæg et måltid', picker('plan-this')); },
   'plan-this': b => { if (tab !== 'plan') planDay = today(); planForm(b.dataset.type, find(b.dataset.type, b.dataset.id)); },
   'plan-item': b => {
     const d = b.dataset.day, p = S.plan[d].find(p => p.id === b.dataset.id), x = find(p.type, p.ref);
     open(x.name, `<label>Måltid<select name="slot">${SLOTS.map(s => opt(s, s, p.slot)).join('')}</select></label>${field('amount', 'Portioner', p.amount)}<button class="btn">Gem</button>
-      ${p.type === 'recipe' ? `<button type="button" class="btn alt" data-act="show-recipe" data-id="${esc(x.id)}">Se opskrift</button>` : ''}<button type="button" class="quiet danger" data-act="plan-del" data-day="${d}" data-id="${esc(p.id)}">Fjern fra planen</button>`,
+      ${p.type === 'recipe' ? `<button type="button" class="btn alt" data-act="show-recipe" data-id="${esc(x.id)}">Se opskrift</button>` : ''}<button type="button" class="quiet danger" data-act="plan-del" data-day="${d}" data-id="${esc(p.id)}">Fjern fra planen${p.fixed ? ' denne dag' : ''}</button>${p.fixed && S.fixed ? `<button type="button" class="quiet danger" data-act="plan-del-all" data-day="${d}" data-id="${esc(p.id)}">Fjern hver ${nice(d, { weekday: 'long' }).toLowerCase()}</button>` : ''}`,
       fd => { p.amount = need(fd, 'amount', 'Portioner', .1, 20); p.slot = fd.get('slot'); });
   },
   'plan-del': b => { S.plan[b.dataset.day] = S.plan[b.dataset.day].filter(p => p.id !== b.dataset.id); close(); commit(); },
+  'plan-del-all': b => {
+    const d = b.dataset.day, p = S.plan[d].find(p => p.id === b.dataset.id), wd = wdOf(d);
+    S.fixed.items = S.fixed.items.filter(t => !(t.wd === wd && same(t, p)));
+    for (const o in S.plan) if (o >= d && wdOf(o) === wd) S.plan[o] = S.plan[o].filter(q => !(q.fixed && same(q, p) && !eaten(o, q)));
+    close(); commit();
+  },
   entry: b => {
     const e = S.log[day].find(e => e.id === b.dataset.id);
-    open(e.name, `${e.g ? field('amount', 'Mængde (g)', Math.round(e.g * e.amount * 10) / 10) : field('amount', 'Portioner', e.amount)}<button class="btn">Gem</button><button type="button" class="quiet danger" data-act="entry-del" data-id="${esc(e.id)}">Slet</button>`,
-      fd => { e.amount = e.g ? need(fd, 'amount', 'Mængden', 1, 10000) / e.g : need(fd, 'amount', 'Portioner', .1, 20); });
+    open(e.name, `${e.g ? field('amount', 'Mængde (g)', Math.round(e.g * e.amount * 10) / 10) : field('amount', 'Portioner', e.amount)}<label>Måltid<select name="slot">${SLOTS.map(n => opt(n, n, e.slot || guessSlot())).join('')}</select></label><button class="btn">Gem</button><button type="button" class="quiet danger" data-act="entry-del" data-id="${esc(e.id)}">Slet</button>`,
+      fd => { e.amount = e.g ? need(fd, 'amount', 'Mængden', 1, 10000) / e.g : need(fd, 'amount', 'Portioner', .1, 20); e.slot = fd.get('slot'); });
   },
   'entry-del': b => { S.log[day] = S.log[day].filter(e => e.id !== b.dataset.id); close(); commit(); },
   'shop-plan': shopFromPlan,
@@ -420,7 +550,7 @@ const acts = {
   },
   export: async () => {
     const done = () => { S.lastBackup = today(); commit(); };
-    const file = new File([JSON.stringify({ ...S, lastBackup: today() })], `kostapp-${today()}.json`, { type: 'application/json' });
+    const file = new File([JSON.stringify({ ...S, lastBackup: today(), photos: Object.fromEntries(photos) })], `kostapp-${today()}.json`, { type: 'application/json' });
     if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return done(); } catch (e) { if (e.name === 'AbortError') return; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     done();
@@ -455,11 +585,20 @@ document.addEventListener('keydown', ev => {
 });
 document.addEventListener('change', async ev => {
   if (ev.target.id === 'sort') { sort = ev.target.value; render(); }
+  if (ev.target.dataset.compare) { compare[+ev.target.dataset.compare] = ev.target.value; render(); }
+  if (ev.target.id === 'photo' && ev.target.files[0]) {
+    const d = today();
+    try { const u = await shrink(ev.target.files[0]); await photoTx(st => st.put(u, d)); photos.set(d, u); compare[1] = d; render(); toast('Billedet er gemt på telefonen.'); }
+    catch { toast('Billedet kunne ikke gemmes. Prøv igen.'); }
+  }
   if (ev.target.id === 'file' && ev.target.files[0]) {
     try {
       const d = JSON.parse(await ev.target.files[0].text());
       if (!valid(d)) throw 0;
-      if (confirm('Erstat alt i appen med kopien?')) { S = upgrade(d); blocked = false; commit(); toast('Kopien er hentet ind.'); }
+      if (confirm('Erstat alt i appen med kopien?')) {
+        const pics = d.photos && typeof d.photos === 'object' ? Object.entries(d.photos).filter(([k, u]) => isPhoto(k, u)) : null; delete d.photos;
+        if (pics) { await photoTx(st => { st.clear(); for (const [k, u] of pics) st.put(u, k); }); photos.clear(); for (const [k, u] of pics) photos.set(k, u); }
+        S = upgrade(d); blocked = false; fillWeeks(); commit(); toast('Kopien er hentet ind.'); }
     } catch { toast('Filen er ikke en kopi fra Kostapp.'); }
     ev.target.value = '';
   }
@@ -488,11 +627,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden || today() === lastToday) return;
   if (day === lastToday) day = today();
   if (week === monday(lastToday)) week = monday(today());
-  lastToday = today(); if (!sheet.open) render();
+  lastToday = today(); fillWeeks(); if (!sheet.open) render();
 });
 
 try { localStorage.removeItem('kostapp.test'); } catch {}
+fillWeeks();
 render();
+photosReady.then(() => { if (tab === 'me' && meSeg === 'photo') render(); });
 if (blocked) toast('Dine gemte data kan ikke læses. Hent en kopi ind under Udvikling.');
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');

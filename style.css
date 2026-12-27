@@ -135,6 +135,25 @@ summary::after { content: '⌄'; margin-left: 8px; }
 details[open] summary::after { transform: scaleY(-1); }
 section > details:first-child summary { margin-top: 0; }
 details .list { margin: 0 -16px; border-radius: 0; }
+/* ---------- Måltider og billeder ---------- */
+.meal + .meal { border-top: 8px solid var(--bg); }
+.slot { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 10px 0 16px; }
+.slot h3 { flex: 1; font-size: 18px; }
+.box { flex: none; width: 52px; min-height: 56px; display: grid; place-items: center; padding-left: 6px; }
+.box + .row { padding-left: 8px; }
+.meal .line { border-top: 1px solid var(--line); }
+.meal .done .ic { opacity: 1; }
+.yes { display: flex; align-items: center; gap: 10px; }
+.yes input { width: 24px; height: 24px; min-height: 0; margin: 0; accent-color: var(--accent); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.pair > div { min-width: 0; }
+.pair img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 14px; background: var(--well); }
+.pair select { padding: 8px; font-size: 16px; }
+.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.shots img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 14px; }
+.shots small { display: block; text-align: center; padding: 4px 0; }
+.full { display: block; width: 100%; border-radius: 14px; }
+
 /* ---------- Farvet top ---------- */
 .hero { --accent: var(--mango); --on-accent: var(--night); position: relative; overflow: hidden; margin: 0 -16px 20px; padding: calc(14px + env(safe-area-inset-top)) 16px 20px; border-radius: 0 0 32px 32px; background: var(--hero); color: #fff; }
 .hero::before { content: ''; position: absolute; width: 260px; height: 260px; right: -90px; top: -110px; border-radius: 50%; background: rgb(255 255 255 / .07); box-shadow: 0 0 0 44px rgb(255 255 255 / .04); }

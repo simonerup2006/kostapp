@@ -49,3 +49,34 @@ const START_RECIPES = [
     'Kog æggene i 8 minutter.\nFordel hytteost på brødet, og læg æg i skiver på toppen.'],
 ].map(([id, name, portions, fav, items, steps]) =>
   ({ id, name, portions, fav: !!fav, steps, items: Object.entries(items).map(([food, g]) => ({ food, g })) }));
+
+// Fast kostplan til vægtøgning, ca. 3.200 kcal om dagen. Lægges først ind, når brugeren trykker på knappen i appen.
+const KOSTPLAN = {
+  start: '2026-12-28', kcal: 3200, protein: 120,
+  foods: [
+    ['smor', 'Smør', 740, .6, 10, 200, 20], ['toast', 'Toastbrød', 265, 8, 60, 500, 12], ['nutella', 'Nutella', 540, 6, 30, 350, 28],
+    ['nodder', 'Blandede nødder', 610, 18, 30, 200, 25], ['tomatsovs', 'Tomatsovs, glas', 50, 1.5, 200, 400, 12],
+    ['hjemme', 'Aftensmad derhjemme', 200, 8, 400, null, null],
+  ].map(([id, name, kcal, protein, portion, pack, price]) => ({ id, name, kcal, protein, portion, pack, price, fav: id === 'hjemme', piece: null })),
+  recipes: [
+    ['k-morgen', 'Rugbrød med smør og æg', 1, { rugbrod: 200, smor: 20, aeg: 165 }, '4 skiver rugbrød med smør og 3 æg.'],
+    ['k-pasta', 'Linse-pasta', 3, { svin: 500, linser: 100, tomatsovs: 800, pasta: 300, log: 200 },
+      'Steg løg og grisekød. Uden kød: brug i alt 300 g linser og ca. 7 dl vand.\nTilføj linser, tomatsovs og ca. 3 dl vand. Lad det simre, til linserne er møre.\nKog pastaen, og fordel det hele i 3 bøtter i køleskabet.'],
+    ['k-ris', 'Ris med linser', 4, { linser: 200, kidney: 240, tomat: 800, ris: 400, log: 200, smor: 56 },
+      'Steg løg i 4 spsk smør.\nTilføj linser, bønner, hakkede tomater og ca. 5 dl vand. Lad det simre, til linserne er møre.\nKog risene.\nSæt 2 portioner i køleskabet, og frys 2 ned med det samme.'],
+    ['k-toast', 'Toast med Nutella og nødder', 1, { toast: 60, nutella: 30, nodder: 30 }, '2 skiver toast med Nutella og en lille håndfuld nødder.\nBilligere: brug peanutbutter på brødet, og drop Nutella og nødder.'],
+    ['k-maelk', 'Sødmælk med kreatin', 1, { maelk: 500 }, 'Rør 3-5 g kreatin i en halv liter sødmælk.'],
+    ['k-nod', 'Nødplan: havregryn, mælk og banan', 1, { havre: 100, maelk: 400, peanut: 32, banan: 120 }, 'Til de dage, hvor der mangler aftensmad.\n100 g havregryn med 4 dl sødmælk, 2 spsk peanutbutter og en banan.'],
+  ].map(([id, name, portions, items, steps]) => ({ id, name, portions, fav: id === 'k-nod', steps, items: Object.entries(items).map(([food, g]) => ({ food, g })) })),
+  // Ugedag 0 = mandag
+  week: [0, 1, 2, 3, 4, 5, 6].flatMap(wd => [
+    ['Morgenmad', 'recipe', 'k-morgen'], ['Frokost', 'recipe', wd < 3 ? 'k-pasta' : 'k-ris'], ['Mellemmåltid 1', 'recipe', 'k-toast'],
+    ['Aftensmad', 'food', 'hjemme'], ['Mellemmåltid 2', 'recipe', 'k-maelk'],
+  ].map(([slot, type, ref]) => ({ wd, slot, type, ref, amount: 1 }))),
+  tasks: [[0, 'Handl ind, og lav frokost til 3 dage', 'shop'], [3, 'Handl ind, og lav frokost til 4 dage', 'shop'], [4, 'Tag lørdagens frokost op af fryseren'],
+    [5, 'Tag søndagens frokost op af fryseren'], [6, 'Vej dig, og tag et billede', 'me']],
+  lists: [
+    { name: 'Mandag', cost: 350, items: ['2 rugbrød', '1 toastbrød', '30 æg', '3 L sødmælk', '500 g hakket grisekød (eller 200 g ekstra røde linser)', '2 glas tomatsovs', '1 kg pasta', 'Ris', 'Røde linser', 'Løg', 'Smør', 'Ost', 'Havregryn', 'Peanutbutter', 'Nutella', 'Nødder'] },
+    { name: 'Torsdag', cost: 100, items: ['2 L sødmælk', 'Bananer', '1 dåse bønner', '2 dåser hakkede tomater'] },
+  ],
+};
