@@ -182,14 +182,13 @@ function viewSteps() {
     ${sw.some(o => o.n) ? `<section class="card"><h3>Uge for uge</h3><p class="muted">Skridt pr. dag i gennemsnit</p>${weekChart('steps', sw, 'skridt', 'Gennemsnitlige skridt pr. dag, uge for uge', STEP_TICKS, S.stepGoal)}</section>` : ''}
     ${sm.filter(o => o.n).length > 1 ? `<section class="card"><h3>Måned for måned</h3><p class="muted">Skridt pr. dag i gennemsnit</p>${weekChart('stepsM', sm, 'skridt', 'Gennemsnitlige skridt pr. dag, måned for måned', STEP_TICKS, S.stepGoal)}</section>` : ''}
     <section class="card"><h3>${ds.length > 7 ? 'Opdatér din historik' : 'Hent hele din historik'}</h3><p class="muted" style="margin-top:4px">Kostapp kan læse alle dine skridt fra appen Sundhed. Filen bliver på telefonen.</p>
-      <button class="btn" data-act="steps-file">Vælg fil fra Sundhed</button><button class="btn alt" data-act="steps-export">Sådan får du filen</button><input type="file" id="health" accept=".zip,.xml,application/zip,text/xml" hidden></section>
+      <button class="btn" data-act="steps-file">Vælg fil fra Sundhed</button><button class="btn alt" data-act="steps-export">Sådan får du filen</button><input type="file" id="health" hidden></section>
     <button class="quiet" data-act="steps-help">Genvej til dagens skridt</button>
     ${ds.length ? `<h2>Dag for dag</h2><div class="list">${ds.slice(0, stepRows).map(d => `<div class="line"><button class="row" data-act="steps-edit" data-day="${d}"><span>${nice(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span><span class="num">${nf(S.steps[d])}${S.steps[d] >= S.stepGoal ? ' ✓' : ''}</span></button></div>`).join('')}</div>${ds.length > stepRows ? '<button class="btn alt" data-act="steps-more">Vis flere dage</button>' : ''}` : ''}`;
 }
 async function importHealth(file) {
   open('Henter dine skridt', '<p>Det kan tage et par minutter, hvis filen er stor. Lad appen være åben.</p><div class="bar wide"><i id="health-bar" style="width:0"></i></div>');
   try {
-    if (typeof DecompressionStream === 'undefined') throw new Error('old');
     const got = await stepsFromHealth(file, p => { const i = $('#health-bar'); if (i) i.style.width = p + '%'; }), ds = Object.keys(got).filter(d => d <= today()).sort();
     if (!ds.length) throw new Error('empty');
     const old = S.steps;
@@ -197,7 +196,7 @@ async function importHealth(file) {
     close(); commit();
     toast(`${nf(ds.length)} dage er hentet, fra ${nice(ds[0], { day: 'numeric', month: 'short', year: 'numeric' })}`, () => { S.steps = old; commit(); });
   } catch (e) {
-    open('Filen kunne ikke læses', `<p>${{ old: 'Din iPhone skal have iOS 16.4 eller nyere.', empty: 'Der er ingen skridt i filen.' }[e.message] || 'Vælg zip-filen, som Sundhed har lavet, uden at ændre den.'}</p>`);
+    open('Filen kunne ikke læses', `<p>${{ old: 'Din iPhone skal have iOS 16.4 eller nyere.', empty: 'Der er ingen skridt i filen.' }[e.message] || 'Vælg zip-filen, som Sundhed har lavet, uden at ændre den.'}</p><p class="muted">Til fejlsøgning: ${esc(`${file.name}, ${nf(file.size / 1e6, 1)} MB, ${e.name}: ${e.message}`)}</p>`);
   }
 }
 
@@ -722,7 +721,7 @@ const acts = {
   },
   'goto-steps': () => go('steps'),
   'steps-more': () => { stepRows += 60; render(); },
-  'steps-file': () => $('#health').click(),
+  'steps-file': () => { $('#health').value = ''; $('#health').click(); }, // ellers sker der intet, når samme fil vælges igen
   'steps-export': () => open('Få filen fra Sundhed', `<ol><li>Åbn appen <b>Sundhed</b>.</li><li>Tryk på dit <b>billede eller dine initialer</b> øverst til højre.</li><li>Rul helt ned, og tryk på <b>Eksportér alle sundhedsdata</b>. Det kan tage flere minutter.</li><li>Vælg <b>Arkivér i Filer</b>.</li><li>Kom tilbage hertil, tryk på <b>Vælg fil fra Sundhed</b>, og find zip-filen.</li></ol>
     <p class="muted">Filen rummer alle dine sundhedsdata. Kostapp gemmer kun skridt pr. dag. Slet filen i Filer bagefter, og del den ikke.</p>`),
   'steps-help': () => open('Hent dine skridt', `<p>Lav en genvej én gang. Navnene kan være lidt anderledes på din iPhone.</p>
@@ -844,7 +843,7 @@ const acts = {
     open(nice(d), `${field('kg', 'Vægt (kg)', S.weights[d])}<button class="btn">Gem</button><button type="button" class="quiet danger" data-act="weight-del" data-day="${d}">Slet vejning</button>`, fd => { S.weights[d] = need(fd, 'kg', 'Vægt', 30, 300); });
   },
   'weight-del': b => { delete S.weights[b.dataset.day]; close(); commit(); },
-  import: () => $('#file').click(),
+  import: () => { $('#file').value = ''; $('#file').click(); },
 };
 function go(t) { tab = t; stepRows = 14; if (t === 'today' || t === 'plan') { day = today(); planSeg = 'day'; } render(); scrollTo(0, 0); }
 
