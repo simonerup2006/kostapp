@@ -30,6 +30,15 @@ function upgrade(s) {
   s.weights = Object.fromEntries(Object.entries(w).filter(([d, kg]) => /^\d{4}-\d\d-\d\d$/.test(d) && kg > 0));
   s.lastBackup ??= null; s.snooze ??= null; s.fixed ??= null; s.taskDone ??= {}; s.planSeen ??= false;
   if (!Array.isArray(s.lists)) s.lists = [];
+  // Kostplanens mælk med kreatin blev til en proteindrik. Rører ikke en opskrift, brugeren selv har rettet.
+  const shake = s.recipes.find(x => x.id === 'k-maelk' && x.name === 'Sødmælk med kreatin');
+  if (shake) {
+    const now = KOSTPLAN.recipes.find(x => x.id === 'k-maelk');
+    Object.assign(shake, structuredClone({ name: now.name, items: now.items, steps: now.steps }));
+    for (const i of now.items) if (!s.foods.some(f => f.id === i.food)) s.foods.push(structuredClone(START_FOODS.find(f => f.id === i.food)));
+    const list = s.lists.find(l => l.name === 'Mandag');
+    if (list && !list.items.includes('Proteinpulver')) list.items.push('Proteinpulver');
+  }
   for (const d in s.plan) for (const p of s.plan[d]) if (!SLOTS.includes(p.slot)) p.slot = 'Mellemmåltid 1';
   return s;
 }
@@ -121,7 +130,7 @@ async function shrink(file) {
 /* ---------- Madikoner ---------- */
 // Første match vinder. [ord i navnet, ikon, farvegruppe]
 const ICONS = [
-  [/shake|smoothie/, '🥤', 'misc'], [/oats|grød/, '🥣', 'grain'], [/chili/, '🌶️', 'meat'], [/dahl|karry|curry/, '🍛', 'grain'],
+  [/shake|smoothie|proteindrik/, '🥤', 'misc'], [/oats|grød/, '🥣', 'grain'], [/chili/, '🌶️', 'meat'], [/dahl|karry|curry/, '🍛', 'grain'],
   [/pasta|lasagne|spag|nudl/, '🍝', 'meat'], [/burger/, '🍔', 'meat'], [/pizza/, '🍕', 'meat'], [/brød|bolle|toast/, '🍞', 'grain'],
   [/kylling|kalkun/, '🍗', 'meat'], [/okse|bøf|kød(?!e)/, '🥩', 'meat'], [/svin|flæsk|bacon|skinke/, '🥓', 'meat'],
   [/(^|[ ,])tun|laks|makrel|fisk|torsk/, '🐟', 'dairy'], [/(^|[ ,])æg/, '🥚', 'grain'], [/banan/, '🍌', 'grain'], [/æble/, '🍎', 'meat'], [/bær/, '🫐', 'misc'],
@@ -134,12 +143,12 @@ const look = name => { const n = String(name).toLowerCase(); return ICONS.find((
 const icon = name => { const [, e, t] = look(name); return `<i class="ic t-${t}" aria-hidden="true">${e}</i>`; };
 
 /* ---------- Visning ---------- */
-let tab = 'today', day = today(), lastToday = today(), week = monday(today()), seg = 'recipe', sort = 'value', meSeg = 'trend';
+let tab = 'today', day = today(), lastToday = today(), week = monday(today()), seg = 'recipe', sort = 'value', meSeg = 'trend', planSeg = 'day';
 
 function render() {
   document.body.dataset.tab = tab;
   $('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--hero').trim();
-  $('#view').innerHTML = { today: viewToday, plan: viewPlan, shop: viewShop, food: viewFood, me: viewMe }[tab]();
+  $('#view').innerHTML = { today: viewToday, plan: () => planSeg === 'day' ? viewMeals() : viewPlan(), shop: viewShop, food: viewFood, me: viewMe }[tab]();
   for (const b of document.querySelectorAll('#tabs button')) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
 }
 
@@ -154,15 +163,31 @@ function stat(key, value, goal, u, label) {
   return `<div class="stat ${key}"><strong>${nf(value)}</strong><span>${goal ? `af ${nf(goal)} ` : ''}${label}</span>${goal ? `<small>${left > 0 ? `${nf(left)} ${u} tilbage` : 'Målet er nået 🎉'}</small>` : ''}</div>`;
 }
 
+const bySlot = (a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot);
+/** Et planlagt måltid på den viste dag, som kan krydses af eller skiftes. */
+const planLine = p => { const x = find(p.type, p.ref); return `<div class="line"><button class="box" data-act="eat" data-id="${esc(p.id)}" role="checkbox" aria-checked="false" aria-label="Spist: ${esc(x.name)}"><span class="tick"></span></button><button class="row" data-act="plan-item" data-day="${day}" data-id="${esc(p.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${tab === 'today' ? `${p.slot} · ` : ''}${facts(times(unit(p.type, x), p.amount))}</small></span></button><button class="side" data-act="swap" data-day="${day}" data-id="${esc(p.id)}" aria-label="Skift ${esc(x.name)}">Skift</button></div>`; };
+const mealCard = (name, plan, ate) => `<section class="meal"><div class="slot"><h3>${name}</h3>${ate.length ? `<small>${nf(ate.reduce((a, e) => a + e.kcal * e.amount, 0))} kcal</small>` : ''}${SLOTS.includes(name) ? `<button class="quiet" data-act="pick-log" data-slot="${name}" aria-label="Tilføj til ${name}">Tilføj</button>` : ''}</div>
+    ${ate.map(e => `<div class="line done"><button class="box" data-act="uneat" data-id="${esc(e.id)}" role="checkbox" aria-checked="true" aria-label="Spist: ${esc(e.name)}"><span class="tick">✓</span></button><button class="row" data-act="entry" data-id="${esc(e.id)}">${icon(e.name)}<span>${esc(e.name)}<small>${amountText(e)}</small></span><span class="num">${nf(e.kcal * e.amount)} kcal<small>${nf(e.protein * e.amount)} g protein</small></span></button></div>`).join('')}
+    ${plan.map(planLine).join('')}</section>`;
+const planSegs = () => `<div class="seg" style="margin-bottom:14px"><button data-act="plan-seg" data-v="day" aria-pressed="${planSeg === 'day'}">Dag</button><button data-act="plan-seg" data-v="week" aria-pressed="${planSeg === 'week'}">Ugeplan</button></div>`;
+function viewMeals() {
+  const log = S.log[day] || [], plan = S.plan[day] || [], left = plan.filter(p => !eaten(day, p)), done = plan.length - left.length;
+  const other = log.filter(e => !SLOTS.includes(e.slot));
+  return `<header class="hero"><div class="head"><h1>Måltider</h1></div>${planSegs()}
+    <div class="head" style="margin:0"><strong class="date">${day === today() ? 'I dag' : nice(day)}</strong><div>
+      <button class="arrow" data-act="day" data-n="-1" aria-label="Forrige dag">‹</button>
+      <button class="arrow" data-act="day" data-n="1" aria-label="Næste dag">›</button></div></div>
+    ${plan.length ? `<p style="margin:0">${left.length ? `${done} af ${plan.length} spist` : 'Alt er spist 🎉'}</p><div class="bar" style="margin-bottom:0"><i style="width:${done / plan.length * 100}%"></i></div>` : '<p style="margin:0">Intet på planen denne dag.</p>'}</header>
+    <div class="list">${SLOTS.map(n => mealCard(n, left.filter(p => p.slot === n), log.filter(e => e.slot === n))).join('')}${other.length ? mealCard('Andet', [], other) : ''}</div>
+    <p class="muted">Sæt flueben, når du har spist det. Tryk på Skift for at vælge noget andet.</p>`;
+}
+
 function viewToday() {
   const log = S.log[day] || [], t = sum(log.map(e => times(e, e.amount)));
   const goal = S.targets || {}, isToday = day === today();
   const planned = (S.plan[day] || []).filter(p => !eaten(day, p)), cost = log.reduce((a, e) => a + (e.cost || 0) * e.amount, 0);
   const tasks = tasksOn(day), ticked = S.taskDone[day] || [];
-  const meal = (name, plan, ate) => `<section class="meal"><div class="slot"><h3>${name}</h3>${ate.length ? `<small>${nf(ate.reduce((a, e) => a + e.kcal * e.amount, 0))} kcal</small>` : ''}${SLOTS.includes(name) ? `<button class="quiet" data-act="pick-log" data-slot="${name}" aria-label="Tilføj til ${name}">Tilføj</button>` : ''}</div>
-    ${ate.map(e => `<div class="line done"><button class="box" data-act="uneat" data-id="${esc(e.id)}" role="checkbox" aria-checked="true" aria-label="Spist: ${esc(e.name)}"><span class="tick">✓</span></button><button class="row" data-act="entry" data-id="${esc(e.id)}">${icon(e.name)}<span>${esc(e.name)}<small>${amountText(e)}</small></span><span class="num">${nf(e.kcal * e.amount)} kcal<small>${nf(e.protein * e.amount)} g protein</small></span></button></div>`).join('')}
-    ${plan.map(p => { const x = find(p.type, p.ref); return `<div class="line"><button class="box" data-act="eat" data-id="${esc(p.id)}" role="checkbox" aria-checked="false" aria-label="Spist: ${esc(x.name)}"><span class="tick"></span></button><button class="row" data-act="plan-item" data-day="${day}" data-id="${esc(p.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${facts(times(unit(p.type, x), p.amount))}</small></span></button><button class="side" data-act="swap" data-day="${day}" data-id="${esc(p.id)}" aria-label="Skift ${esc(x.name)}">Skift</button></div>`; }).join('')}</section>`;
-  const other = log.filter(e => !SLOTS.includes(e.slot));
+  const total = (S.plan[day] || []).length, next = [...planned].sort(bySlot)[0];
   const favs = all().filter(i => i.x.fav);
   return `<header class="hero"><div class="head"><h1>${isToday ? 'I dag' : nice(day)}</h1><div>
       <button class="arrow" data-act="day" data-n="-1" aria-label="Forrige dag">‹</button>
@@ -175,7 +200,8 @@ function viewToday() {
       <div class="two"><button class="btn" data-act="export">Gem en kopi</button><button class="btn alt" style="margin:0" data-act="snooze">I morgen</button></div></section>` : ''}
     ${!S.fixed && !S.planSeen ? `<section class="card"><h3>Din kostplan er klar</h3><p class="muted" style="margin-top:4px">Fem måltider om dagen, ca. 3.200 kcal, med indkøbslister og gøremål. Dit dagsmål bliver sat til 3.200 kcal.</p><div class="two"><button class="btn" data-act="use-plan">Brug planen</button><button class="btn alt" style="margin:0" data-act="skip-plan">Ikke nu</button></div></section>` : ''}
     ${tasks.length ? `<h2>Gøremål</h2><div class="list">${tasks.map(k => { const on = ticked.includes(k.id); return `<div class="line ${on ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${on}" data-act="task" data-id="${esc(k.id)}"><span class="tick">${on ? '✓' : ''}</span><span class="label">${esc(k.text)}</span></button>${['shop', 'me'].includes(k.go) ? `<button class="side" data-act="open-task" data-go="${k.go}">Åbn</button>` : ''}</div>`; }).join('')}</div>` : ''}
-    <h2>Måltider</h2><div class="list">${SLOTS.map(n => meal(n, planned.filter(p => p.slot === n), log.filter(e => e.slot === n))).join('')}${other.length ? meal('Andet', [], other) : ''}</div>
+    <div class="slot top"><h2>Måltider</h2><button class="quiet" data-act="meals">Se alle</button></div>
+    ${next ? `<div class="list">${planLine(next)}</div><p class="muted">${total - planned.length} af ${total} måltider er spist.</p>` : `<p class="muted">${total ? 'Alle dagens måltider er spist 🎉' : 'Der er ingen måltider på planen denne dag.'}</p>`}
     <h2>Favoritter</h2><p class="muted">Et tryk tilføjer en portion til ${guessSlot().toLowerCase()}.</p>
     ${favs.length ? `<div class="favs">${favs.map(({ type, x }) => { const u = unit(type, x); return `<button class="t-${look(x.name)[2]}" data-act="log" data-type="${type}" data-id="${esc(x.id)}"><i aria-hidden="true">${look(x.name)[1]}</i><b>${esc(x.name)}</b><small>${facts(u)}</small></button>`; }).join('')}</div>` : '<p class="muted">Tryk på stjernen under Mad for at få en favorit her.</p>'}`;
 }
@@ -188,6 +214,7 @@ function viewPlan() {
   return `<header class="hero"><div class="head"><h1>${week === monday(today()) ? 'Denne uge' : `${nice(week, o)} – ${nice(end, o)}`}</h1><div>
       <button class="arrow" data-act="week" data-n="-7" aria-label="Forrige uge">‹</button>
       <button class="arrow" data-act="week" data-n="7" aria-label="Næste uge">›</button></div></div>
+    ${planSegs()}
     <div class="week">${DAYS.map((n, i) => { const d = addDays(week, i), l = S.plan[d] || [], c = l.length, ok = c && l.every(p => eaten(d, p)); return `<button data-act="jump" data-day="${d}" ${d === today() ? 'class="now"' : ''} aria-label="${nice(d)}, ${c} på planen${ok ? ', alt er spist' : ''}"><small>${n}</small><b>${toDate(d).getDate()}</b><i>${ok ? '✓' : '•'.repeat(Math.min(3, c))}</i></button>`; }).join('')}</div>
     <button class="btn" data-act="pick-plan" data-day="${today() > week && today() <= end ? today() : week}">Planlæg et måltid</button></header>
     ${DAYS.map((_, i) => {
@@ -389,7 +416,7 @@ function addLog(type, x, amount = 1, plan, slot = guessSlot()) {
 let pickSlot = null, swapping = null;
 function picker(act) {
   const list = all().sort((a, b) => (b.x.fav - a.x.fav) || a.x.name.localeCompare(b.x.name, 'da'));
-  return `<input id="search" type="search" aria-label="Søg" placeholder="Søg efter mad eller opskrift" autocomplete="off" style="margin:0 0 10px">${act === 'log' || (act === 'swap-to' && swapping.d === day && tab === 'today') ? '<button type="button" class="btn alt" style="margin-bottom:10px" data-act="custom">Skriv selv</button>' : ''}
+  return `<input id="search" type="search" aria-label="Søg" placeholder="Søg efter mad eller opskrift" autocomplete="off" style="margin:0 0 10px">${act === 'log' || (act === 'swap-to' && swapping.d === day) ? '<button type="button" class="btn alt" style="margin-bottom:10px" data-act="custom">Skriv selv</button>' : ''}
     <div class="list">${list.map(({ type, x }) => `<div class="line" data-name="${esc(x.name.toLowerCase())}"><button type="button" class="row" data-act="${act}" data-type="${type}" data-id="${esc(x.id)}">${icon(x.name)}<span>${esc(x.name)}<small>${type === 'recipe' ? 'Opskrift' : `${nf(x.portion)} g`} · ${facts(unit(type, x))}</small></span></button></div>`).join('')}</div>`;
 }
 function foodForm(f) {
@@ -482,8 +509,8 @@ const acts = {
     if (!p.fixed || !S.fixed) { apply('one'); close(); commit(); return; }
     open(find(to.type, to.ref).name, `<p>I stedet for ${esc(was)}.</p><label>Hvornår?<select name="scope">${opt('one', `Kun ${nice(d).toLowerCase()}`)}${opt('day', `Hver ${nice(d, { weekday: 'long' }).toLowerCase()} fra nu af`)}${opt('all', `Alle dage med ${esc(was)} fra nu af`)}</select></label><button class="btn">Skift</button>`, fd => apply(fd.get('scope')));
   },
-  'use-plan': () => { useKostplan(); if (tab === 'today' && KOSTPLAN.start > today()) go('plan'); commit(); toast(`Kostplanen er lagt ind fra ${nice(S.fixed.items[0].from).toLowerCase()}`); },
-  'skip-plan': () => { S.planSeen = true; commit(); toast('Du finder kostplanen nederst under Plan.'); },
+  'use-plan': () => { useKostplan(); if (tab === 'today' && KOSTPLAN.start > today()) { go('plan'); planSeg = 'week'; } commit(); toast(`Kostplanen er lagt ind fra ${nice(S.fixed.items[0].from).toLowerCase()}`); },
+  'skip-plan': () => { S.planSeen = true; commit(); toast('Du finder kostplanen nederst under Måltider → Ugeplan.'); },
   'stop-plan': () => {
     if (!confirm('Stop den faste plan? Kommende måltider fra planen og faste gøremål bliver fjernet. Det, du har spist, bliver stående.')) return;
     for (const d in S.plan) if (d >= today()) S.plan[d] = S.plan[d].filter(p => !p.fixed || eaten(d, p));
@@ -511,6 +538,7 @@ const acts = {
   'plan-this': b => { if (tab !== 'plan') planDay = today(); planForm(b.dataset.type, find(b.dataset.type, b.dataset.id)); },
   'plan-item': b => {
     const d = b.dataset.day, p = S.plan[d].find(p => p.id === b.dataset.id), x = find(p.type, p.ref);
+    planDay = d;
     open(x.name, `<label>Måltid<select name="slot">${SLOTS.map(s => opt(s, s, p.slot)).join('')}</select></label>${field('amount', 'Portioner', p.amount)}<button class="btn">Gem</button>
       ${p.type === 'recipe' ? `<button type="button" class="btn alt" data-act="show-recipe" data-id="${esc(x.id)}">Se opskrift</button>` : ''}<button type="button" class="quiet danger" data-act="plan-del" data-day="${d}" data-id="${esc(p.id)}">Fjern fra planen${p.fixed ? ' denne dag' : ''}</button>${p.fixed && S.fixed ? `<button type="button" class="quiet danger" data-act="plan-del-all" data-day="${d}" data-id="${esc(p.id)}">Fjern hver ${nice(d, { weekday: 'long' }).toLowerCase()}</button>` : ''}`,
       fd => { p.amount = need(fd, 'amount', 'Portioner', .1, 20); p.slot = fd.get('slot'); });
@@ -557,6 +585,8 @@ const acts = {
   },
   snooze: () => { S.snooze = today(); commit(); },
   goal: () => { meSeg = 'goal'; go('me'); },
+  meals: () => { const d = day; go('plan'); day = d; render(); },
+  'plan-seg': b => { planSeg = b.dataset.v; render(); },
   'me-seg': b => { meSeg = b.dataset.v; render(); },
   weight: b => {
     const d = b.dataset.day;
@@ -565,7 +595,7 @@ const acts = {
   'weight-del': b => { delete S.weights[b.dataset.day]; close(); commit(); },
   import: () => $('#file').click(),
 };
-function go(t) { tab = t; if (t === 'today') day = today(); render(); scrollTo(0, 0); }
+function go(t) { tab = t; if (t === 'today' || t === 'plan') { day = today(); planSeg = 'day'; } render(); scrollTo(0, 0); }
 
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act]');

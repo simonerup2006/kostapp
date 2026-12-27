@@ -139,6 +139,9 @@ details .list { margin: 0 -16px; border-radius: 0; }
 .meal + .meal { border-top: 8px solid var(--bg); }
 .slot { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 10px 0 16px; }
 .slot h3 { flex: 1; font-size: 18px; }
+.slot.top { padding: 0; margin-top: 16px; }
+.slot.top h2 { flex: 1; margin: 0; }
+.date { font-size: 22px; }
 .box { flex: none; width: 52px; min-height: 56px; display: grid; place-items: center; padding-left: 6px; }
 .box + .row { padding-left: 8px; }
 .meal .line { border-top: 1px solid var(--line); }

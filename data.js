@@ -65,7 +65,7 @@ const KOSTPLAN = {
     ['k-ris', 'Ris med linser', 4, { linser: 200, kidney: 240, tomat: 800, ris: 400, log: 200, smor: 56 },
       'Steg løg i 4 spsk smør.\nTilføj linser, bønner, hakkede tomater og ca. 5 dl vand. Lad det simre, til linserne er møre.\nKog risene.\nSæt 2 portioner i køleskabet, og frys 2 ned med det samme.'],
     ['k-toast', 'Toast med Nutella og nødder', 1, { toast: 60, nutella: 30, nodder: 30 }, '2 skiver toast med Nutella og en lille håndfuld nødder.\nBilligere: brug peanutbutter på brødet, og drop Nutella og nødder.'],
-    ['k-maelk', 'Sødmælk med kreatin', 1, { maelk: 500 }, 'Rør 3-5 g kreatin i en halv liter sødmælk.'],
+    ['k-maelk', 'Proteindrik', 1, { maelk: 500, whey: 30 }, 'Ryst 30 g proteinpulver med en halv liter sødmælk.\nTager du kreatin, kan du røre 3-5 g i.'],
     ['k-nod', 'Nødplan: havregryn, mælk og banan', 1, { havre: 100, maelk: 400, peanut: 32, banan: 120 }, 'Til de dage, hvor der mangler aftensmad.\n100 g havregryn med 4 dl sødmælk, 2 spsk peanutbutter og en banan.'],
   ].map(([id, name, portions, items, steps]) => ({ id, name, portions, fav: id === 'k-nod', steps, items: Object.entries(items).map(([food, g]) => ({ food, g })) })),
   // Ugedag 0 = mandag
@@ -76,7 +76,7 @@ const KOSTPLAN = {
   tasks: [[0, 'Handl ind, og lav frokost til 3 dage', 'shop'], [3, 'Handl ind, og lav frokost til 4 dage', 'shop'], [4, 'Tag lørdagens frokost op af fryseren'],
     [5, 'Tag søndagens frokost op af fryseren'], [6, 'Vej dig, og tag et billede', 'me']],
   lists: [
-    { name: 'Mandag', cost: 350, items: ['2 rugbrød', '1 toastbrød', '30 æg', '3 L sødmælk', '500 g hakket grisekød (eller 200 g ekstra røde linser)', '2 glas tomatsovs', '1 kg pasta', 'Ris', 'Røde linser', 'Løg', 'Smør', 'Ost', 'Havregryn', 'Peanutbutter', 'Nutella', 'Nødder'] },
+    { name: 'Mandag', cost: 350, items: ['2 rugbrød', '1 toastbrød', '30 æg', '3 L sødmælk', '500 g hakket grisekød (eller 200 g ekstra røde linser)', '2 glas tomatsovs', '1 kg pasta', 'Ris', 'Røde linser', 'Løg', 'Smør', 'Ost', 'Havregryn', 'Peanutbutter', 'Nutella', 'Nødder', 'Proteinpulver'] },
     { name: 'Torsdag', cost: 100, items: ['2 L sødmælk', 'Bananer', '1 dåse bønner', '2 dåser hakkede tomater'] },
   ],
 };
