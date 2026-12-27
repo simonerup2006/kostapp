@@ -17,3 +17,12 @@ self.addEventListener('fetch', e => {
     }
   })());
 });
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data.json(); } catch {}
+  e.waitUntil(self.registration.showNotification(m.title || 'Kostapp', { body: m.body || '', icon: 'icon-192.png', tag: 'maddag' }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(w => w[0] ? w[0].focus() : self.clients.openWindow('./')));
+});

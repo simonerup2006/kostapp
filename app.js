@@ -126,6 +126,27 @@ function cookCard(d) {
     <button class="btn ${on ? 'alt' : ''}" data-act="task" data-id="cook">${on ? 'Fortryd' : 'Jeg har lavet maden'}</button></section>`;
 }
 
+/* ---------- Notifikationer ----------
+   Nøglerne laves på telefonen. Koden med dem gemmes af brugeren som hemmelighed på GitHub, som sender beskeden. */
+const PUSH_KEY = 'kostapp.push'; // ligger for sig selv, så den ikke kommer med i sikkerhedskopien
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function pushCode() {
+  const reg = await navigator.serviceWorker.ready, old = await reg.pushManager.getSubscription();
+  let keys = null;
+  try { keys = JSON.parse(localStorage.getItem(PUSH_KEY)); } catch {}
+  let sub = keys && old;
+  if (!sub) {
+    if (old) await old.unsubscribe();
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const raw = await crypto.subtle.exportKey('raw', pair.publicKey);
+    keys = { pub: b64url(raw), priv: (await crypto.subtle.exportKey('jwk', pair.privateKey)).d };
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(raw) });
+    localStorage.setItem(PUSH_KEY, JSON.stringify(keys));
+  }
+  return btoa(JSON.stringify({ sub: sub.toJSON(), ...keys }));
+}
+let code = null;
+
 function useKostplan() {
   const from = today() > KOSTPLAN.start ? today() : KOSTPLAN.start, k = structuredClone(KOSTPLAN);
   for (const f of [...k.foods, ...structuredClone(START_FOODS)]) if (!food(f.id) && (k.foods.includes(f) || k.recipes.some(r => r.items.some(i => i.food === f.id)))) S.foods.push(f);
@@ -252,7 +273,7 @@ function viewPlan() {
       return `<h2 id="d-${d}">${nice(d)}${d === today() ? ' (i dag)' : ''}</h2><div class="list">${list.map(p => `<div class="line"><button class="row" data-act="plan-item" data-day="${d}" data-id="${esc(p.id)}">${icon(find(p.type, p.ref).name)}<span>${esc(find(p.type, p.ref).name)}<small>${p.slot}${p.amount === 1 ? '' : ` · ${nf(p.amount, 2)} portioner`}${eaten(d, p) ? ' · spist' : ''}</small></span></button>${eaten(d, p) ? '' : `<button class="side" data-act="swap" data-day="${d}" data-id="${esc(p.id)}" aria-label="Skift ${esc(find(p.type, p.ref).name)}">Skift</button>`}</div>`).join('')}
         <div class="line"><button class="row" data-act="pick-plan" data-day="${d}"><span class="add">Tilføj</span><small class="num">${list.length ? facts(t) : ''}</small></button></div></div>`;
     }).join('')}
-    <h2>Maddage</h2><p class="muted">${cooking() ? `Hver ${cooking().days.map(i => nice(addDays(week, i), { weekday: 'long' }).toLowerCase()).join(' og ')} kl. ${cooking().hour}.` : 'Vælg de dage, hvor du laver mad til flere dage.'}</p><button class="btn alt" data-act="cook-days">Ret maddage og alarm</button>
+    <h2>Maddage</h2><p class="muted">${cooking() ? `Hver ${cooking().days.map(i => nice(addDays(week, i), { weekday: 'long' }).toLowerCase()).join(' og ')} kl. ${cooking().hour}.` : 'Vælg de dage, hvor du laver mad til flere dage.'}</p><button class="btn alt" data-act="cook-days">Ret maddage og alarm</button><button class="btn alt" data-act="notify">Notifikationer</button>
     <h2>Fast ugeplan</h2>${S.fixed ? `<p class="muted">Planen gentages hver uge.</p><button class="btn alt" data-act="tasks">Ret faste gøremål</button><button class="quiet danger" data-act="stop-plan">Stop den faste plan</button>` : '<p class="muted">Kostplanen til vægtøgning med fem måltider om dagen.</p><button class="btn" data-act="use-plan">Brug planen</button>'}`;
 }
 
@@ -629,6 +650,22 @@ const acts = {
       acts['cook-alarm'](); return true;
     });
   },
+  notify: () => {
+    const c = cooking(), usual = !c || (c.days.join() === '0,3' && c.hour === 16);
+    if (!('PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator)) return open('Notifikationer', '<p>Åbn Kostapp fra ikonet på hjemmeskærmen. Virker det stadig ikke, så opdatér din iPhone til iOS 16.4 eller nyere.</p>');
+    open('Notifikationer', `<p>Du får en besked på låseskærmen mandag og torsdag kl. 15.45.</p>${usual ? '' : '<p>Dine maddage i appen er anderledes. Tidspunktet for beskeden skal ændres i koden på GitHub.</p>'}<button type="button" class="btn" data-act="notify-on">Slå notifikationer til</button>`);
+  },
+  'notify-on': async b => {
+    try {
+      if (await Notification.requestPermission() !== 'granted') { $('#sheet-error').textContent = 'Der er ikke givet lov. Slå det til i Indstillinger → Notifikationer → Kostapp.'; return; }
+      b.textContent = 'Et øjeblik...';
+      code = await pushCode();
+      open('To trin mere', `<h3>1. Kopiér din kode</h3><p class="muted">Den er hemmelig. Send den ikke til nogen.</p><button type="button" class="btn" data-act="notify-copy">Kopiér kode</button>
+        <h3 style="margin-top:20px">2. Gem den på GitHub</h3><p>Skriv <b>MADDAG_KODE</b> i Name, indsæt koden i Secret, og tryk på Add secret.</p><a class="btn" href="https://github.com/simonerup2006/kostapp/settings/secrets/actions/new" target="_blank" rel="noopener">Åbn GitHub</a>
+        <h3 style="margin-top:20px">Prøv det</h3><p>Tryk på Run workflow på GitHub. Beskeden kommer efter cirka et minut.</p><a class="btn alt" href="https://github.com/simonerup2006/kostapp/actions/workflows/maddag.yml" target="_blank" rel="noopener">Send en prøvebesked</a>`);
+    } catch { b.textContent = 'Prøv igen'; $('#sheet-error').textContent = 'Notifikationer kunne ikke slås til. Tjek internettet, og prøv igen.'; }
+  },
+  'notify-copy': async b => { try { await navigator.clipboard.writeText(code); b.textContent = 'Kopieret ✓'; } catch { $('#sheet-error').textContent = 'Koden kunne ikke kopieres. Prøv igen.'; } },
   'cook-alarm': () => open('Få en alarm', `<p>Tryk på hver dag, og vælg at tilføje begivenheden i Kalender. Så giver din iPhone besked hver uge.</p>
     ${cooking().days.map(i => `<a class="btn" href="kalender/${i}-${cooking().hour}.ics" target="_blank" rel="noopener">${nice(addDays(monday(today()), i), { weekday: 'long' })} kl. ${cooking().hour}</a>`).join('')}
     <p class="muted" style="margin-top:14px">Skifter du dage senere, skal du selv slette de gamle i Kalender.</p>`),

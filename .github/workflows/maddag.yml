@@ -1,0 +1,31 @@
+name: Maddag
+
+# Sender en notifikation mandag og torsdag kl. 15.45 dansk tid.
+# To tidspunkter i UTC, fordi Danmark skifter mellem sommertid og vintertid. send.js vælger det rigtige
+# og venter den sidste halve time, så en forsinket start hos GitHub ikke gør beskeden forsinket.
+on:
+  schedule:
+    - cron: '15 13 * * 1,4' # sommertid
+    - cron: '15 14 * * 1,4' # vintertid
+  workflow_dispatch: # "Run workflow" sender en prøvebesked med det samme
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: .github/push
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: node send.js
+        env:
+          MADDAG_KODE: ${{ secrets.MADDAG_KODE }}
+          CRON: ${{ github.event.schedule }}
