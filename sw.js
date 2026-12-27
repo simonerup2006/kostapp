@@ -1,6 +1,6 @@
 // Henter altid nyeste version, når der er net, og bruger den gemte kopi uden net.
 const CACHE = 'kostapp';
-const FILES = ['./', 'index.html', 'style.css', 'data.js', 'library.js', 'health.js', 'app.js', 'gabarito.woff2', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const FILES = ['./', 'index.html', 'style.css', 'data.js', 'library.js', 'health.js', 'app.js', 'gabarito.woff2', 'manifest.webmanifest', 'ikon-180.png', 'ikon-192.png', 'ikon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data.json(); } catch {}
-  e.waitUntil(self.registration.showNotification(m.title || 'Kostapp', { body: m.body || '', icon: 'icon-192.png', tag: 'maddag' }));
+  e.waitUntil(self.registration.showNotification(m.title || 'Kostapp', { body: m.body || '', icon: 'ikon-192.png', tag: 'maddag' }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
