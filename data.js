@@ -1,5 +1,8 @@
 // Startdata. Næring er pr. 100 g (rå/tør vare, som den købes). Priser er cirka-priser, som brugeren selv retter.
 // [id, navn, kcal, protein, portion i g, pakke i g, pris i kr., favorit, g pr. stk.]
+// Fedt pr. 100 g. Kulhydrat regnes ud som resten af energien.
+const FAT = { havre: 7, skyr: 0.2, maelk: 3.5, aeg: 9.5, banan: 0.2, rugbrod: 1.5, peanut: 50, hytteost: 4, ost: 25, kylling: 1.5, okse: 10, svin: 10, tun: 1, makrel: 12, linser: 1.5, kidney: 0.6, kikaert: 2.5, ris: 0.8, pasta: 1.8, kartofler: 0.1, gront: 0.4, tomat: 0.2, log: 0.1, kokos: 17, olie: 98, whey: 6, smor: 82, toast: 3.5, nutella: 31, nodder: 54, tomatsovs: 1, hjemme: 8 };
+const carbs = (kcal, protein, fat, name = '') => /^(Øl|Rødvin|Spiritus)/.test(name) ? 0 : Math.max(0, Math.round((kcal - 4 * protein - 9 * fat) / .4) / 10);
 const START_FOODS = [
   ['havre', 'Havregryn', 370, 13, 80, 1000, 12, 1],
   ['skyr', 'Skyr naturel', 62, 11, 250, 1000, 22, 1],
@@ -28,7 +31,7 @@ const START_FOODS = [
   ['olie', 'Rapsolie', 885, 0, 10, 1000, 22, 0],
   ['whey', 'Proteinpulver', 385, 76, 30, 1000, 200, 0],
 ].map(([id, name, kcal, protein, portion, pack, price, fav, piece]) =>
-  ({ id, name, kcal, protein, portion, pack, price, fav: !!fav, piece: piece || null }));
+  ({ id, name, kcal, protein, fat: FAT[id], carb: carbs(kcal, protein, FAT[id]), portion, pack, price, fav: !!fav, piece: piece || null }));
 
 const START_RECIPES = [
   ['r-oats', 'Overnight oats', 1, 1, { havre: 80, skyr: 150, maelk: 200, banan: 120, peanut: 20 },
@@ -57,7 +60,7 @@ const KOSTPLAN = {
     ['smor', 'Smør', 740, .6, 10, 200, 20], ['toast', 'Toastbrød', 265, 8, 60, 500, 12], ['nutella', 'Nutella', 540, 6, 30, 350, 28],
     ['nodder', 'Blandede nødder', 610, 18, 30, 200, 25], ['tomatsovs', 'Tomatsovs, glas', 50, 1.5, 200, 400, 12],
     ['hjemme', 'Aftensmad derhjemme', 200, 8, 400, null, null],
-  ].map(([id, name, kcal, protein, portion, pack, price]) => ({ id, name, kcal, protein, portion, pack, price, fav: id === 'hjemme', piece: null })),
+  ].map(([id, name, kcal, protein, portion, pack, price]) => ({ id, name, kcal, protein, fat: FAT[id], carb: carbs(kcal, protein, FAT[id]), portion, pack, price, fav: id === 'hjemme', piece: null })),
   recipes: [
     ['k-morgen', 'Rugbrød med smør og æg', 1, { rugbrod: 200, smor: 20, aeg: 165 }, '4 skiver rugbrød med smør og 3 æg.'],
     ['k-pasta', 'Linse-pasta', 3, { svin: 500, linser: 100, tomatsovs: 800, pasta: 300, log: 200 },
