@@ -155,11 +155,50 @@ function readSteps(t) {
   const m = String(t).trim().length <= 40 && String(t).match(/\d{1,3}(?:[.,\s]\d{3})+(?!\d)|\d+/), n = m ? Number(m[0].replace(/\D/g, '')) : NaN;
   return n >= 0 && n <= 200000 ? n : null;
 }
-function stepCard(d) {
-  const n = S.steps[d], now = d === today();
-  return `<section class="card steps"><div class="slot top" style="margin:0"><h3>Skridt</h3><button class="quiet" data-act="steps-edit" data-day="${d}">${n === undefined ? 'Skriv' : 'Ret'}</button></div>
-    <p style="margin:0"><strong>${n === undefined ? '–' : nf(n)}</strong> af ${nf(S.stepGoal)}</p><div class="bar"><i style="width:${Math.min(100, (n || 0) / S.stepGoal * 100)}%"></i></div>
-    ${now ? '<button class="btn alt" data-act="steps-paste">Indsæt fra iPhone</button><button class="quiet" data-act="steps-help">Sådan henter du dine skridt</button>' : ''}</section>`;
+/** Gennemsnit for dage i [from, to]. */
+function stepAvg(from, to) {
+  const v = Object.keys(S.steps).filter(d => d >= from && d <= to).map(d => S.steps[d]);
+  return { n: v.length, steps: v.length ? v.reduce((a, b) => a + b, 0) / v.length : null };
+}
+function stepMonths() {
+  const t = toDate(today()), last = addDays(today(), -1);
+  return Array.from({ length: 12 }, (_, i) => {
+    const a = new Date(t.getFullYear(), t.getMonth() - 11 + i, 1), z = iso(new Date(a.getFullYear(), a.getMonth() + 1, 0));
+    const m = stepAvg(iso(a), z < last ? z : last);
+    return { n: m.n, stepsM: m.steps, label: a.toLocaleDateString('da-DK', { month: 'short' })[0].toUpperCase(), name: a.toLocaleDateString('da-DK', { month: 'long', year: 'numeric' }) };
+  });
+}
+let stepRows = 14;
+const STEP_TICKS = [500, 1000, 2000, 5000, 10000, 20000, 50000];
+function viewSteps() {
+  const t = today(), n = S.steps[t], ds = Object.keys(S.steps).sort().reverse(), y = addDays(t, -1);
+  const best = ds.reduce((a, d) => a && S.steps[a] >= S.steps[d] ? a : d, null), w = stepAvg(addDays(t, -7), y), m = stepAvg(addDays(t, -30), y), sw = stepWeeks(), sm = stepMonths();
+  charts = {};
+  const box = (v, l) => `<div><strong>${v}</strong><small>${l}</small></div>`;
+  return `<header class="hero"><div class="head"><h1>Skridt</h1><button class="quiet" data-act="steps-edit" data-day="${t}">${n === undefined ? 'Skriv' : 'Ret'}</button></div>
+      <p class="big"><strong>${n === undefined ? '–' : nf(n)}</strong> af ${nf(S.stepGoal)} i dag</p><div class="bar"><i style="width:${Math.min(100, (n || 0) / S.stepGoal * 100)}%"></i></div>
+      <button class="btn" data-act="steps-paste">Indsæt dagens skridt</button></header>
+    ${ds.length ? `<section class="card facts">${box(w.n ? nf(w.steps) : '–', 'snit, 7 dage')}${box(m.n ? nf(m.steps) : '–', 'snit, 30 dage')}${box(nf(S.steps[best]), `rekord, ${nice(best, { day: 'numeric', month: 'short', year: 'numeric' })}`)}</section>` : ''}
+    ${sw.some(o => o.n) ? `<section class="card"><h3>Uge for uge</h3><p class="muted">Skridt pr. dag i gennemsnit</p>${weekChart('steps', sw, 'skridt', 'Gennemsnitlige skridt pr. dag, uge for uge', STEP_TICKS, S.stepGoal)}</section>` : ''}
+    ${sm.filter(o => o.n).length > 1 ? `<section class="card"><h3>Måned for måned</h3><p class="muted">Skridt pr. dag i gennemsnit</p>${weekChart('stepsM', sm, 'skridt', 'Gennemsnitlige skridt pr. dag, måned for måned', STEP_TICKS, S.stepGoal)}</section>` : ''}
+    <section class="card"><h3>${ds.length > 7 ? 'Opdatér din historik' : 'Hent hele din historik'}</h3><p class="muted" style="margin-top:4px">Kostapp kan læse alle dine skridt fra appen Sundhed. Filen bliver på telefonen.</p>
+      <button class="btn" data-act="steps-file">Vælg fil fra Sundhed</button><button class="btn alt" data-act="steps-export">Sådan får du filen</button><input type="file" id="health" accept=".zip,.xml,application/zip,text/xml" hidden></section>
+    <button class="quiet" data-act="steps-help">Genvej til dagens skridt</button>
+    ${ds.length ? `<h2>Dag for dag</h2><div class="list">${ds.slice(0, stepRows).map(d => `<div class="line"><button class="row" data-act="steps-edit" data-day="${d}"><span>${nice(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span><span class="num">${nf(S.steps[d])}${S.steps[d] >= S.stepGoal ? ' ✓' : ''}</span></button></div>`).join('')}</div>${ds.length > stepRows ? '<button class="btn alt" data-act="steps-more">Vis flere dage</button>' : ''}` : ''}`;
+}
+async function importHealth(file) {
+  open('Henter dine skridt', '<p>Det kan tage et par minutter, hvis filen er stor. Lad appen være åben.</p><div class="bar wide"><i id="health-bar" style="width:0"></i></div>');
+  try {
+    if (typeof DecompressionStream === 'undefined') throw new Error('old');
+    const got = await stepsFromHealth(file, p => { const i = $('#health-bar'); if (i) i.style.width = p + '%'; }), ds = Object.keys(got).filter(d => d <= today()).sort();
+    if (!ds.length) throw new Error('empty');
+    const old = S.steps;
+    S.steps = { ...old, ...Object.fromEntries(ds.map(d => [d, d === today() ? Math.max(got[d], old[d] || 0) : got[d]])) };
+    close(); commit();
+    toast(`${nf(ds.length)} dage er hentet, fra ${nice(ds[0], { day: 'numeric', month: 'short', year: 'numeric' })}`, () => { S.steps = old; commit(); });
+  } catch (e) {
+    open('Filen kunne ikke læses', `<p>${{ old: 'Din iPhone skal have iOS 16.4 eller nyere.', empty: 'Der er ingen skridt i filen.' }[e.message] || 'Vælg zip-filen, som Sundhed har lavet, uden at ændre den.'}</p>`);
+  }
 }
 
 function useKostplan() {
@@ -212,7 +251,7 @@ let tab = 'today', day = today(), lastToday = today(), week = monday(today()), s
 function render() {
   document.body.dataset.tab = tab;
   $('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--hero').trim();
-  $('#view').innerHTML = { today: viewToday, plan: () => planSeg === 'day' ? viewMeals() : viewPlan(), shop: viewShop, food: viewFood, me: viewMe }[tab]();
+  $('#view').innerHTML = { today: viewToday, plan: () => planSeg === 'day' ? viewMeals() : viewPlan(), shop: viewShop, food: viewFood, steps: viewSteps, me: viewMe }[tab]();
   for (const b of document.querySelectorAll('#tabs button')) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
 }
 
@@ -267,7 +306,7 @@ function viewToday() {
     ${tasks.length ? `<h2>Gøremål</h2><div class="list">${tasks.map(k => { const on = ticked.includes(k.id); return `<div class="line ${on ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${on}" data-act="task" data-id="${esc(k.id)}"><span class="tick">${on ? '✓' : ''}</span><span class="label">${esc(k.text)}</span></button>${['shop', 'me'].includes(k.go) ? `<button class="side" data-act="open-task" data-go="${k.go}">Åbn</button>` : ''}</div>`; }).join('')}</div>` : ''}
     <div class="slot top"><h2>Måltider</h2><button class="quiet" data-act="meals">Se alle</button></div>
     ${next ? `<div class="list">${planLine(next)}</div><p class="muted">${total - planned.length} af ${total} måltider er spist.</p>` : `<p class="muted">${total ? 'Alle dagens måltider er spist 🎉' : 'Der er ingen måltider på planen denne dag.'}</p>`}
-    ${stepCard(day)}
+    ${day === today() ? `<div class="list"><div class="line"><button class="row" data-act="goto-steps"><i class="ic t-veg" aria-hidden="true">👟</i><span>Skridt</span><span class="num">${S.steps[day] === undefined ? '–' : nf(S.steps[day])}<small>af ${nf(S.stepGoal)}</small></span></button></div></div>` : ''}
     <h2>Favoritter</h2><p class="muted">Et tryk tilføjer en portion til ${guessSlot().toLowerCase()}.</p>
     ${favs.length ? `<div class="favs">${favs.map(({ type, x }) => { const u = unit(type, x); return `<button class="t-${look(x.name)[2]}" data-act="log" data-type="${type}" data-id="${esc(x.id)}"><i aria-hidden="true">${look(x.name)[1]}</i><b>${esc(x.name)}</b><small>${facts(u)}</small></button>`; }).join('')}</div>` : '<p class="muted">Tryk på stjernen under Mad for at få en favorit her.</p>'}`;
 }
@@ -384,9 +423,9 @@ function weekChart(key, ws, u, label, steps, goal = S.targets?.[key]) {
   const right = goal ? CW - 46 : CW - 6, slot = (right - LEFT) / ws.length;
   const ts = ticks(0, Math.max(goal || 0, ...ws.map(w => w[key] || 0)) * 1.02 || 1, steps), y = v => BOT - v / ts.at(-1) * (BOT - TOP);
   const xs = ws.map((_, i) => LEFT + slot * (i + .5));
-  const bar = (i, c) => { const v = ws[i][key]; if (!v) return ''; const t = y(v), h = BOT - t, r = Math.min(4, h), a = xs[i] - 9; return `<path class="${c}" d="M${a} ${BOT}V${t + r}q0 ${-r} ${r} ${-r}h${18 - 2 * r}q${r} 0 ${r} ${r}V${BOT}z"/>`; };
-  charts[key] = { xs, at: ws.findLastIndex(w => w.n), read: i => ws[i].n ? `<strong>${nf(ws[i][key])} ${u}</strong> uge ${ws[i].no}, ${ws[i].n} ${ws[i].n === 1 ? 'dag' : 'dage'}` : `Uge ${ws[i].no}: intet registreret`, mark: i => bar(i, 'bar') };
-  return `<div style="--c:var(--${key})">${chart(key, label, `${grid(ts, y, right)}${ws.map((w, i) => bar(i, 'bar dim') + `<text x="${xs[i]}" y="${CH - 6}" text-anchor="middle">${w.no}</text>`).join('')}
+  const bar = (i, c) => { const v = ws[i][key]; if (!v) return ''; const W = Math.min(18, slot - 3), t = y(v), h = BOT - t, r = Math.min(4, h), a = xs[i] - W / 2; return `<path class="${c}" d="M${a} ${BOT}V${t + r}q0 ${-r} ${r} ${-r}h${W - 2 * r}q${r} 0 ${r} ${r}V${BOT}z"/>`; };
+  charts[key] = { xs, at: ws.findLastIndex(w => w.n), read: i => ws[i].n ? `<strong>${nf(ws[i][key])} ${u}</strong> ${ws[i].name || `uge ${ws[i].no}`}, ${ws[i].n} ${ws[i].n === 1 ? 'dag' : 'dage'}` : `${ws[i].name || `Uge ${ws[i].no}`}: intet registreret`, mark: i => bar(i, 'bar') };
+  return `<div style="--c:var(--${key === 'stepsM' ? 'steps' : key})">${chart(key, label, `${grid(ts, y, right)}${ws.map((w, i) => bar(i, 'bar dim') + `<text x="${xs[i]}" y="${CH - 6}" text-anchor="middle">${w.label || w.no}</text>`).join('')}
     ${goal ? `<line class="goal" x1="${LEFT}" x2="${right}" y1="${y(goal)}" y2="${y(goal)}"/><text x="${right + 6}" y="${y(goal) - 2}">Mål</text><text x="${right + 6}" y="${y(goal) + 12}">${goal >= 10000 ? `${nf(goal / 1000, 1)}k` : nf(goal)}</text>` : ''}`)}</div>`;
 }
 function pointAt(svg, i) {
@@ -419,8 +458,7 @@ function viewTrend() {
     ${any ? `<section class="card"><h3>Kalorier pr. dag</h3><p class="muted">Gennemsnit uge for uge</p>${weekChart('kcal', ws, 'kcal', 'Gennemsnitlige kalorier pr. dag, uge for uge', [100, 200, 500, 1000, 2000, 5000])}</section>
     <section class="card"><h3>Protein pr. dag</h3><p class="muted">Gennemsnit uge for uge</p>${weekChart('protein', ws, 'g', 'Gennemsnitligt protein pr. dag, uge for uge', [5, 10, 20, 50, 100, 200, 500])}</section>
     <section class="card"><details><summary>Se ugerne som tal</summary><div class="list">${ws.filter(w => w.n).reverse().map(w => `<div class="line"><div class="row"><span>Uge ${w.no}<small>${w.n} ${w.n === 1 ? 'dag' : 'dage'} registreret</small></span><span class="num">${nf(w.kcal)} kcal<small>${nf(w.protein)} g protein</small></span></div></div>`).join('')}</div></details></section>
-    <p class="muted">Kun dage, hvor du har registreret mad, tæller med. Dagen i dag kommer med i morgen.</p>` : '<section class="card"><h3>Kalorier og protein</h3><p class="muted" style="margin:4px 0 0">Dit gennemsnit uge for uge kommer her, når du har registreret mad i mindst en hel dag.</p></section>'}
-    ${(sw => sw.some(w => w.n) ? `<section class="card"><h3>Skridt pr. dag</h3><p class="muted">Gennemsnit uge for uge</p>${weekChart('steps', sw, 'skridt', 'Gennemsnitlige skridt pr. dag, uge for uge', [500, 1000, 2000, 5000, 10000, 20000, 50000], S.stepGoal)}</section>` : '')(stepWeeks())}`;
+    <p class="muted">Kun dage, hvor du har registreret mad, tæller med. Dagen i dag kommer med i morgen.</p>` : '<section class="card"><h3>Kalorier og protein</h3><p class="muted" style="margin:4px 0 0">Dit gennemsnit uge for uge kommer her, når du har registreret mad i mindst en hel dag.</p></section>'}`;
 }
 
 function viewMe() {
@@ -662,12 +700,14 @@ const acts = {
     <h3 style="margin:18px 0 12px">Nyt gøremål</h3>${field('text', 'Hvad skal du?', '', '')}<label>Ugedag<select name="wd">${DAYS.map((_, i) => opt(i, nice(addDays(monday(today()), i), { weekday: 'long' }))).join('')}</select></label><button class="btn">Tilføj</button>`,
     fd => { S.fixed.tasks.push({ id: uid(), wd: +fd.get('wd'), text: text(fd, 'text', 'Teksten'), go: null, from: today() }); }),
   'steps-edit': b => {
-    const d = b.dataset.day;
-    open(d === today() ? 'Skridt i dag' : `Skridt ${nice(d).toLowerCase()}`, `${field('steps', 'Antal skridt', S.steps[d] ?? '', 'inputmode="numeric"')}${field('goal', 'Dagligt mål', S.stepGoal, 'inputmode="numeric"')}<button class="btn">Gem</button>`, fd => {
+    const from = b.dataset.day;
+    open('Skridt', `<label>Dag<input type="date" name="day" value="${from}" max="${today()}"></label>${field('steps', 'Antal skridt', S.steps[from] ?? '', 'inputmode="numeric"')}${field('goal', 'Dagligt mål', S.stepGoal, 'inputmode="numeric"')}<button class="btn">Gem</button>`, fd => {
+      const d = String(fd.get('day'));
+      if (!/^\d{4}-\d\d-\d\d$/.test(d) || d > today()) throw new Bad('Vælg en dag, der ikke ligger i fremtiden.');
       const val = name => String(fd.get(name)).trim(), n = readSteps(val('steps')), goal = readSteps(val('goal'));
       if (val('steps') && n === null) throw new Bad('Skriv skridt som et helt tal.');
       if (!(goal >= 500)) throw new Bad('Målet skal være mindst 500 skridt.');
-      if (val('steps')) S.steps[d] = n; else delete S.steps[d];
+      if (val('steps')) S.steps[d] = n; else if (d === from) delete S.steps[d];
       S.stepGoal = goal;
     });
   },
@@ -680,9 +720,14 @@ const acts = {
     S.steps[d] = n; commit();
     toast(`${nf(n)} skridt er gemt`, () => { if (old === undefined) delete S.steps[d]; else S.steps[d] = old; commit(); });
   },
+  'goto-steps': () => go('steps'),
+  'steps-more': () => { stepRows += 60; render(); },
+  'steps-file': () => $('#health').click(),
+  'steps-export': () => open('Få filen fra Sundhed', `<ol><li>Åbn appen <b>Sundhed</b>.</li><li>Tryk på dit <b>billede eller dine initialer</b> øverst til højre.</li><li>Rul helt ned, og tryk på <b>Eksportér alle sundhedsdata</b>. Det kan tage flere minutter.</li><li>Vælg <b>Arkivér i Filer</b>.</li><li>Kom tilbage hertil, tryk på <b>Vælg fil fra Sundhed</b>, og find zip-filen.</li></ol>
+    <p class="muted">Filen rummer alle dine sundhedsdata. Kostapp gemmer kun skridt pr. dag. Slet filen i Filer bagefter, og del den ikke.</p>`),
   'steps-help': () => open('Hent dine skridt', `<p>Lav en genvej én gang. Navnene kan være lidt anderledes på din iPhone.</p>
     <ol><li>Åbn appen <b>Genveje</b>, og tryk på <b>+</b>.</li><li>Tilføj handlingen <b>Find sundhedsprøver</b> (Find Health Samples). Vælg typen <b>Skridt</b>, og sæt startdato til <b>i dag</b>.</li><li>Tilføj <b>Beregn statistik</b>, og vælg <b>Sum</b>.</li><li>Tilføj <b>Kopiér til udklipsholder</b>.</li><li>Kald genvejen <b>Mine skridt</b>, kør den, og giv lov til at læse skridt.</li></ol>
-    <p>Bagefter kører du genvejen og trykker på <b>Indsæt fra iPhone</b> her i appen. Tjek første gang, at tallet passer med Sundhed.</p>`),
+    <p>Bagefter kører du genvejen og trykker på <b>Indsæt dagens skridt</b> her i appen. Tjek første gang, at tallet passer med Sundhed.</p>`),
   'cook-days': () => {
     const c = cooking() || { days: [], hour: 16 };
     open('Maddage', `<div class="field">Dage<div class="chips">${DAYS.map((n, i) => `<label><input type="checkbox" name="wd" value="${i}" ${c.days.includes(i) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
@@ -801,7 +846,7 @@ const acts = {
   'weight-del': b => { delete S.weights[b.dataset.day]; close(); commit(); },
   import: () => $('#file').click(),
 };
-function go(t) { tab = t; if (t === 'today' || t === 'plan') { day = today(); planSeg = 'day'; } render(); scrollTo(0, 0); }
+function go(t) { tab = t; stepRows = 14; if (t === 'today' || t === 'plan') { day = today(); planSeg = 'day'; } render(); scrollTo(0, 0); }
 
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act]');
@@ -828,6 +873,7 @@ document.addEventListener('change', async ev => {
     try { const u = await shrink(ev.target.files[0]); await photoTx(st => st.put(u, d)); photos.set(d, u); compare[1] = d; render(); toast('Billedet er gemt på telefonen.'); }
     catch { toast('Billedet kunne ikke gemmes. Prøv igen.'); }
   }
+  if (ev.target.id === 'health' && ev.target.files[0]) importHealth(ev.target.files[0]);
   if (ev.target.id === 'file' && ev.target.files[0]) {
     try {
       const d = JSON.parse(await ev.target.files[0].text());

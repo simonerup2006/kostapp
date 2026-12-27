@@ -12,6 +12,7 @@
 [data-tab=plan] { --hero: #14593b; --accent: #1a7049; }
 [data-tab=shop] { --hero: #a83c0c; --accent: #b5430f; }
 [data-tab=food] { --hero: #a3154a; --accent: #b3174f; }
+[data-tab=steps] { --hero: #0b515c; --accent: #0d6775; }
 [data-tab=me] { --hero: #1c3f94; --accent: #234fb8; }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -24,6 +25,7 @@
   [data-tab=plan] { --hero: #124b33; --accent: #7fd6a8; }
   [data-tab=shop] { --hero: #8c330b; --accent: #ffa477; }
   [data-tab=food] { --hero: #8a1340; --accent: #ff94b4; }
+  [data-tab=steps] { --hero: #0a4650; --accent: #79d3e0; }
   [data-tab=me] { --hero: #1b3a85; --accent: #9db8ff; }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -215,7 +217,9 @@ a.btn { text-decoration: none; display: grid; place-items: center; color: var(--
 .cook { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .cook span { flex: 1; min-width: 0; }
 .cook small { display: block; }
-.steps strong { font-size: 30px; font-weight: 800; }
-.steps .bar { background: var(--well); margin-bottom: 14px; }
-.steps .bar i { background: var(--steps); }
 ol { padding-left: 22px; } li { margin-bottom: 8px; }
+.big { margin: 0; } .big strong { font-size: 48px; font-weight: 800; line-height: 1; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.facts strong { display: block; font-size: 24px; font-weight: 800; } .facts small { display: block; line-height: 1.25; }
+.bar.wide { background: var(--well); } .bar.wide i { background: var(--accent); }
+@media (max-width: 400px) { #tabs button { font-size: 11px; } #tabs svg { width: 46px; padding: 4px 11px; } }
