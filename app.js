@@ -418,8 +418,8 @@ const extra = new Map(LIBRARY.map(f => [f.id, f])); // madvarer, der kan vælges
 const libFree = () => LIBRARY.filter(f => !food(f.id));
 const extraRow = (f, act) => `<div class="line"><button type="button" class="row" data-act="adopt" data-then="${act}" data-type="food" data-id="${esc(f.id)}">${icon(f.name)}<span>${esc(f.name)}<small>Pr. 100 g: ${facts(f)}</small></span></button></div>`;
 /** Søgefelt og liste. Egne madvarer vises altid, resten kommer frem, når man søger. */
-const finder = (act, rows, top = '') => `<div class="finder" data-act-name="${act}"><input class="search" type="search" aria-label="Søg" placeholder="Søg efter mad" autocomplete="off" enterkeyhint="search">${top}
-    <p class="muted hint">Søg for at finde mere end ${Math.floor(LIBRARY.length / 10) * 10} andre madvarer.</p><div class="list own">${rows}</div><div class="more"></div></div>`;
+const finder = (act, rows, top = '') => `<div class="finder" data-act-name="${act}"><input class="search" type="search" aria-label="Søg" placeholder="Søg efter mad, mærke eller stregkode" autocomplete="off" enterkeyhint="search">${top}
+    <p class="muted hint">Søg for at finde mere end ${Math.floor(LIBRARY.length / 10) * 10} andre madvarer og rigtige varer på nettet.</p><div class="list own">${rows}</div><div class="more"></div></div>`;
 function search(box) {
   const q = $('.search', box).value.trim().toLowerCase(), words = q.split(/\s+/), hit = n => words.every(w => n.toLowerCase().includes(w));
   let own = 0;
@@ -427,8 +427,52 @@ function search(box) {
   $('.own', box).hidden = !own; $('.hint', box).hidden = q.length > 1;
   const more = q.length > 1 ? libFree().filter(f => hit(f.name)).sort((a, b) => b.name.toLowerCase().startsWith(q) - a.name.toLowerCase().startsWith(q) || a.name.localeCompare(b.name, 'da')) : [];
   $('.more', box).innerHTML = (more.length ? `<h3>Flere madvarer</h3><div class="list">${more.map(f => extraRow(f, box.dataset.actName)).join('')}</div>` : '')
-    + (q.length > 1 && !own && !more.length ? `<p class="empty">Ingen madvarer passer til "${esc(q)}".</p>` : '')
+    + (q.length > 1 && !own && !more.length ? `<p class="empty">Ingen madvarer i appen passer til "${esc(q)}".</p>` : '')
+    + (q.length > 1 ? '<div class="web"><button type="button" class="btn" data-act="online">Søg efter varer på nettet</button></div>' : '')
     + (q.length > 1 ? '<button type="button" class="btn alt" data-act="new-food">Opret den selv</button>' : '');
+}
+/* Rigtige varer fra Open Food Facts. Søger kun, når brugeren beder om det (højst 10 søgninger i minuttet). */
+const OFF_FIELDS = 'code,product_name,product_name_da,brands,nutriments,serving_quantity,product_quantity';
+async function getJson(url) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 12000);
+  try { const r = await fetch(url, { signal: stop.signal }); if (!r.ok && r.status !== 404) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); }
+}
+/** Laver et svar om til en madvare. Null, hvis tallene mangler eller ikke giver mening. */
+function fromOff(p) {
+  const n = p?.nutriments || {}, kcal = Number(n['energy-kcal_100g'] ?? NaN), protein = Number(n.proteins_100g ?? NaN), code = String(p?.code || '').replace(/\D/g, '');
+  const title = String(p?.product_name_da || p?.product_name || '').trim();
+  if (!code || !title || !(kcal >= 0 && kcal <= 900) || !(protein >= 0 && protein <= 100)) return null;
+  const brand = [p.brands || []].flat().join(',').split(',')[0].replace(/^[a-z]{2}:/, '').replace(/-/g, ' ').trim().replace(/(^| )\S/g, c => c.toUpperCase());
+  const size = (v, min) => { const g = Math.round(Number(v)); return g >= min && g <= 5000 ? g : null; };
+  const name = (title[0].toUpperCase() + title.slice(1)).slice(0, 80);
+  return { id: 'off-' + code, name: brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${name}, ${brand}` : name,
+    kcal: Math.round(kcal * 10) / 10, protein: Math.round(protein * 10) / 10, portion: size(p.serving_quantity, 5) || 100, pack: size(p.product_quantity, 10), price: null, fav: false, piece: null };
+}
+async function lookUp(q) {
+  const code = q.replace(/\s/g, '');
+  if (/^\d{8,14}$/.test(code)) { const d = await getJson(`https://world.openfoodfacts.org/api/v2/product/${code}?fields=${OFF_FIELDS}`); return [fromOff(d.product)].filter(Boolean); }
+  const words = q.replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\b(AND|OR|NOT)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!words) return [];
+  const ask = async text => (await getJson('https://search.openfoodfacts.org/search?' + new URLSearchParams({ q: text, langs: 'da,en', page_size: 40, fields: OFF_FIELDS }))).hits || [];
+  // Hvert ord må passe på enten varens navn eller mærket, så "rema leverpostej" virker.
+  const each = words.replace(/\b(rema) 1000\b/i, '$1').split(' ').map(w => w.length < 3 ? w : `(${w} OR brands:xx\\:${w.toLowerCase()}* OR brands:xx\\:${w[0].toUpperCase() + w.slice(1).toLowerCase()}*)`).join(' ');
+  let hits = await ask(`${each} countries:"en:denmark"`);
+  if (hits.length < 8) hits = [...hits, ...await ask(words).catch(() => [])];
+  const seen = new Set(), out = [];
+  for (const f of hits.map(fromOff)) { const k = f && `${f.name}|${f.kcal}`.toLowerCase(); if (f && !seen.has(k) && !seen.has(f.id)) { seen.add(k).add(f.id); out.push(f); } }
+  return out.slice(0, 40);
+}
+async function searchOnline(box) {
+  const q = $('.search', box).value.trim(), web = $('.web', box);
+  if (!web || q.length < 2) return;
+  web.innerHTML = '<p class="empty">Søger...</p>';
+  let html;
+  try {
+    const found = await lookUp(q);
+    for (const f of found) extra.set(f.id, f);
+    html = found.length ? `<h3>Varer på nettet</h3><div class="list">${found.map(f => extraRow(f, box.dataset.actName)).join('')}</div><p class="muted">Fra <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, hvor alle kan skrive med. Tjek tallene mod pakken.</p>` : '<p class="empty">Ingen varer på nettet passer. Prøv et andet ord.</p>';
+  } catch { html = `<p class="empty">${navigator.onLine ? 'Søgningen svarer ikke lige nu. Prøv igen om lidt.' : 'Du har ikke internet lige nu.'}</p><button type="button" class="btn alt" data-act="online">Prøv igen</button>`; }
+  if (web.isConnected && $('.search', box).value.trim() === q) web.innerHTML = html;
 }
 function adopt(id) { if (!food(id) && extra.has(id)) S.foods.push(structuredClone(extra.get(id))); return food(id); }
 
@@ -582,6 +626,7 @@ const acts = {
   'shop-clear': () => { S.shop = S.shop.filter(i => !i.done); commit(); },
   seg: b => { seg = b.dataset.v; render(); },
   fav: b => { const x = find(seg, b.dataset.id); x.fav = !x.fav; commit(); },
+  online: b => searchOnline(b.closest('.finder')),
   adopt: b => {
     const then = b.dataset.then, id = b.dataset.id, f = extra.get(id);
     open(f.name, `<p>Pr. 100 g: ${facts(f)}</p>${field('portion', 'Hvor meget er en portion for dig? (g)', f.portion)}<button class="btn">${then === 'show-food' ? 'Gem i mine madvarer' : 'Vælg'}</button>`, fd => {
@@ -640,6 +685,7 @@ document.addEventListener('input', ev => {
 document.addEventListener('pointerdown', pointChart);
 document.addEventListener('pointermove', pointChart);
 document.addEventListener('keydown', ev => {
+  if (ev.key === 'Enter' && ev.target.matches?.('.search')) { ev.preventDefault(); ev.target.blur(); searchOnline(ev.target.closest('.finder')); return; }
   const step = { ArrowLeft: -1, ArrowRight: 1 }[ev.key], svg = step && ev.target.closest?.('svg.chart');
   if (svg) { ev.preventDefault(); pointAt(svg, charts[svg.dataset.chart].at + step); }
 });

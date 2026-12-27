@@ -209,3 +209,5 @@ h2[id] { scroll-margin-top: 16px; }
 .finder .search { margin: 0 0 10px; }
 .finder .more h3 { margin: 16px 0 8px; }
 dialog .finder .more .list { margin-bottom: 12px; }
+.finder .web { margin: 12px 0 8px; }
+.finder a { color: var(--accent); }
