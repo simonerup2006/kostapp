@@ -129,9 +129,9 @@ const portions = n => `${nf(n, 1)} ${n === 1 ? 'portion' : 'portioner'}`;
 function cookCard(d) {
   const c = cooking(); if (!c) return '';
   const day = s => nice(s, { weekday: 'long' }).toLowerCase(), next = nextCook(d);
-  if (!isCookDay(d)) return next && between(d, next) === 1 ? `<section class="card"><h3>I morgen er det maddag 👨‍🍳</h3><p class="muted" style="margin:4px 0 0">${nice(next)} kl. ${c.hour}. ${toCook(next).map(o => `${esc(o.x.name)}, ${portions(o.portions)}`).join('. ')}</p></section>` : '';
+  if (!isCookDay(d)) return next && between(d, next) === 1 ? `<section class="card"><h3>I morgen er det maddag</h3><p class="muted" style="margin:4px 0 0">${nice(next)} kl. ${c.hour}. ${toCook(next).map(o => `${esc(o.x.name)}, ${portions(o.portions)}`).join('. ')}</p></section>` : '';
   const list = toCook(d), on = (S.taskDone[d] || []).includes('cook');
-  return `<section class="card"><h3>${on ? 'Maden er lavet 🎉' : `Maddag kl. ${c.hour} 👨‍🍳`}</h3><p class="muted" style="margin:4px 0 8px">${next ? `Maden skal række til ${day(next)}.` : ''}</p>
+  return `<section class="card"><h3>${on ? 'Maden er lavet' : `Maddag kl. ${c.hour}`}</h3><p class="muted" style="margin:4px 0 8px">${next ? `Maden skal række til ${day(next)}.` : ''}</p>
     ${on ? '' : list.length ? list.map(o => `<div class="cook">${icon(o.x.name)}<span><b>${esc(o.x.name)}</b><small>${portions(o.portions)}${o.freeze ? `, frys ${nf(o.freeze, 1)} af dem` : ''}</small></span><button class="quiet" data-act="show-recipe" data-id="${esc(o.x.id)}">Opskrift</button></div>`).join('') : '<p>Der er ingen retter til flere dage på planen.</p>'}
     <button class="btn ${on ? 'alt' : ''}" data-act="task" data-id="cook">${on ? 'Fortryd' : 'Jeg har lavet maden'}</button></section>`;
 }
@@ -183,7 +183,7 @@ function viewSteps() {
   const best = ds.reduce((a, d) => a && S.steps[a] >= S.steps[d] ? a : d, null), w = stepAvg(addDays(t, -7), y), m = stepAvg(addDays(t, -30), y), sw = stepWeeks(), sm = stepMonths();
   charts = {};
   const box = (v, l) => `<div><strong>${v}</strong><small>${l}</small></div>`;
-  return `<section class="card"><p class="big"><strong>${n === undefined ? '–' : nf(n)}</strong> af ${nf(S.stepGoal)} skridt i dag</p><div class="bar wide"><i style="width:${Math.min(100, (n || 0) / S.stepGoal * 100)}%"></i></div>
+  return `<section class="card"><p class="big"><strong>${n === undefined ? '–' : nf(n)}</strong> af ${nf(S.stepGoal)} skridt i dag</p><div class="bar"><i style="width:${Math.min(100, (n || 0) / S.stepGoal * 100)}%"></i></div>
       <button class="btn" data-act="steps-edit" data-day="${t}">Skriv dine skridt</button></section>
     ${ds.length ? `<section class="card facts">${box(w.n ? nf(w.steps) : '–', 'snit, 7 dage')}${box(m.n ? nf(m.steps) : '–', 'snit, 30 dage')}${box(nf(S.steps[best]), `rekord, ${nice(best, { day: 'numeric', month: 'short', year: 'numeric' })}`)}</section>` : ''}
     ${sw.some(o => o.n) ? `<section class="card"><h3>Uge for uge</h3><p class="muted">Skridt pr. dag i gennemsnit</p>${weekChart('steps', sw, 'skridt', 'Gennemsnitlige skridt pr. dag, uge for uge', STEP_TICKS, S.stepGoal)}</section>` : ''}
@@ -193,7 +193,7 @@ function viewSteps() {
     ${ds.length ? `<h2>Dag for dag</h2><div class="list">${ds.slice(0, stepRows).map(d => `<div class="line"><button class="row" data-act="steps-edit" data-day="${d}"><span>${nice(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span><span class="num">${nf(S.steps[d])}${S.steps[d] >= S.stepGoal ? ' ✓' : ''}</span></button></div>`).join('')}</div>${ds.length > stepRows ? '<button class="btn alt" data-act="steps-more">Vis flere dage</button>' : ''}` : ''}`;
 }
 async function importHealth(file) {
-  open('Henter dine skridt', '<p>Det kan tage et par minutter, hvis filen er stor. Lad appen være åben.</p><div class="bar wide"><i id="health-bar" style="width:0"></i></div>');
+  open('Henter dine skridt', '<p>Det kan tage et par minutter, hvis filen er stor. Lad appen være åben.</p><div class="bar"><i id="health-bar" style="width:0"></i></div>');
   try {
     const got = await stepsFromHealth(file, p => { const i = $('#health-bar'); if (i) i.style.width = p + '%'; }), ds = Object.keys(got).filter(d => d <= today()).sort();
     if (!ds.length) throw new Error('empty');
@@ -236,26 +236,29 @@ async function shrink(file) {
 }
 
 /* ---------- Madikoner ---------- */
-// Første match vinder. [ord i navnet, ikon, farvegruppe]
+const SHAPES = {
+  cup: 'M7 8h10l-1 12H8zM5.5 8h13M13 8l1.5-5H17', milk: 'M9 3h6v4l2 3v11H7V10l2-3zM7 14h10', bowl: 'M3 11h18a9 9 0 0 1-18 0zM9 7.5c0-2 2-1.5 2-3.5M14 7.5c0-2 2-1.5 2-3.5',
+  pot: 'M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 10h20M9 6.5V4M15 6.5V4', bread: 'M5 11.5A4 4 0 0 1 7 4h10a4 4 0 0 1 2 7.5V20H5z',
+  meat: 'M4 13c0-5 5-9 10-8s7 5 5 8-4 2-6 4-4 3-6 2-3-3-3-6zM13.5 8.5a2 2 0 1 0 .01 0', fish: 'M3 12c3-5 9-6 13-1l5-3v8l-5-3c-4 5-10 4-13-1zM8 11h.01',
+  egg: 'M12 3c3 0 6 6 6 10.5a6 6 0 0 1-12 0C6 9 9 3 12 3z', fruit: 'M12 8c-2-2-7-1-7 5 0 4 3 8 5 8 1 0 1-.5 2-.5s1 .5 2 .5c2 0 5-4 5-8 0-6-5-7-7-5zM12 8c0-2 1-4 3-5',
+  leaf: 'M5 19C4 10 9 4 20 4c0 11-6 16-15 15zM5 19l8-8', cheese: 'M3 11l13-6a5 5 0 0 1 5 6v8H3zM3 11h18M8 15h.01M15 15h.01',
+  grain: 'M12 21V9M12 13.5c-4 0-5-2-5-5 4 0 5 2 5 5zM12 13.5c4 0 5-2 5-5-4 0-5 2-5 5zM12 9c-2-2-2-4 0-6 2 2 2 4 0 6zM12 19c-4 0-5-2-5-5M12 19c4 0 5-2 5-5',
+  drop: 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z', plate: 'M12 6a6 6 0 1 0 .01 0M3 4v5a1.5 1.5 0 0 0 1.5 1.5M4.5 4v16M21 20V4c-1.5 1-2 4-2 8h2',
+};
+// Første match vinder.
 const ICONS = [
-  [/shake|smoothie|proteindrik/, '🥤', 'misc'], [/oats|grød/, '🥣', 'grain'], [/chili/, '🌶️', 'meat'], [/dahl|karry|curry/, '🍛', 'grain'],
-  [/pasta|lasagne|spag|nudl/, '🍝', 'meat'], [/burger/, '🍔', 'meat'], [/pizza/, '🍕', 'meat'], [/brød|bolle|toast/, '🍞', 'grain'],
-  [/kylling|kalkun/, '🍗', 'meat'], [/okse|bøf|kød(?!e)/, '🥩', 'meat'], [/svin|flæsk|bacon|skinke/, '🥓', 'meat'],
-  [/(^|[ ,])tun|laks|makrel|fisk|torsk/, '🐟', 'dairy'], [/(^|[ ,])æg/, '🥚', 'grain'], [/banan/, '🍌', 'grain'], [/æble/, '🍎', 'meat'], [/bær/, '🫐', 'misc'],
-  [/nutella|choko/, '🍫', 'misc'], [/peanut|nød|mandl/, '🥜', 'grain'], [/kokos/, '🥥', 'dairy'], [/skyr|yoghurt|hytteost/, '🥣', 'dairy'], [/(^|[ ,])ost/, '🧀', 'grain'], [/mælk/, '🥛', 'dairy'],
-  [/linse|bønne|kikær/, '🫘', 'meat'], [/(^|[ ,])ris/, '🍚', 'dairy'], [/kartof/, '🥔', 'grain'], [/tomat/, '🍅', 'meat'], [/løg/, '🧅', 'misc'],
-  [/guler/, '🥕', 'grain'], [/grønt|grøntsag|salat|broccoli|spinat|ært/, '🥦', 'veg'], [/avocado/, '🥑', 'veg'], [/havre|mysli|müsli/, '🌾', 'grain'],
-  [/olie/, '🫒', 'veg'], [/smør/, '🧈', 'grain'], [/protein|whey/, '💪', 'misc'], [/kaffe/, '☕', 'grain'],
+  [/shake|smoothie|proteindrik|kaffe|juice|cola|saft/, 'cup'], [/brød|bolle|toast|burger|pizza/, 'bread'], [/havregryn, mælk|oats|grød|skyr|yoghurt|hytteost/, 'bowl'], [/chili|dahl|karry|curry|pasta|lasagne|spag|nudl|suppe/, 'pot'],
+  [/kylling|kalkun|okse|bøf|kød(?!e)|svin|flæsk|bacon|skinke/, 'meat'], [/(^|[ ,])tun|laks|makrel|fisk|torsk/, 'fish'], [/(^|[ ,])æg/, 'egg'],
+  [/banan|æble|bær/, 'fruit'], [/(^|[ ,])ost/, 'cheese'], [/mælk/, 'milk'], [/(^|[ ,])ris/, 'pot'], [/tomat|løg|guler|grønt|salat|broccoli|spinat|ært|avocado|kartof/, 'leaf'],
+  [/olie|smør/, 'drop'], [/nød|mandl|linse|bønne|kikær|havre|mysli|müsli/, 'grain'],
 ];
-const look = name => { const n = String(name).toLowerCase(); return ICONS.find(([re]) => re.test(n)) || [0, '🍽️', 'misc']; };
-const icon = name => { const [, e, t] = look(name); return `<i class="ic t-${t}" aria-hidden="true">${e}</i>`; };
+/** Tynd linjetegning, der passer til navnet. */
+const icon = name => { const n = String(name).toLowerCase(), k = ICONS.find(([re]) => re.test(n))?.[1] || 'plate'; return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${SHAPES[k]}"/></svg>`; };
 
 /* ---------- Visning ---------- */
 let tab = 'today', day = today(), lastToday = today(), seg = 'recipe', sort = 'value', meSeg = 'trend', allFavs = false, opened = null, swapId = null;
 
 function render() {
-  document.body.dataset.tab = tab;
-  $('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--hero').trim();
   $('#view').innerHTML = { today: viewToday, plan: viewMeals, shop: viewShop, food: viewFood, me: viewMe }[tab]();
   for (const b of document.querySelectorAll('#tabs button')) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
 }
@@ -297,14 +300,14 @@ function topBar() {
   return `<button class="topbar" data-act="macros" aria-expanded="${!!S.macros}">${left('kcal', 'kcal')}${left('protein', 'g protein')}${S.macros ? `<small>Spist: ${nf(m.fat)} g fedt · ${nf(m.carb)} g kulhydrat${gaps ? ` (mangler for ${gaps})` : ''}</small>` : ''}</button>`;
 }
 function viewMeals() {
-  const log = S.log[day] || [], plan = S.plan[day] || [], left = plan.filter(p => !eaten(day, p)), done = plan.length - left.length, week = monday(day), t = today();
+  const log = S.log[day] || [], plan = S.plan[day] || [], left = plan.filter(p => !eaten(day, p)), week = monday(day), t = today();
   const at = o => { const i = SLOTS.indexOf(o.slot); return i < 0 ? 9 : i; };
   const rows = [...log.map(e => ({ slot: e.slot, html: mealCard(e, true) })), ...left.map(p => ({ slot: p.slot, html: mealCard(p) }))].sort((a, b) => at(a) - at(b));
   return `<header class="hero"><div class="head"><h1>Måltider</h1><div>
       <button class="arrow" data-act="day" data-n="-7" aria-label="Forrige uge">‹</button>
       <button class="arrow" data-act="day" data-n="7" aria-label="Næste uge">›</button></div></div>
     <div class="week">${DAYS.map((n, i) => { const d = addDays(week, i), l = S.plan[d] || [], c = l.length, ok = c && l.every(p => eaten(d, p)); return `<button data-act="jump" data-day="${d}" class="${d === day ? 'now' : ''}${d === t ? ' real' : ''}" aria-pressed="${d === day}" aria-label="${nice(d)}, ${c} på planen${ok ? ', alt er spist' : ''}"><small>${n}</small><b>${toDate(d).getDate()}</b><i>${ok ? '✓' : c ? '•' : ''}</i></button>`; }).join('')}</div>${topBar()}</header>
-    <div class="slot top" style="margin-top:0"><h2>${day === t ? 'I dag' : nice(day)}</h2>${plan.length ? `<small>${left.length ? `${done} af ${plan.length} spist` : 'Alt er spist 🎉'}</small>` : ''}</div>
+    <div class="slot top" style="margin-top:0"><h2>${day === t ? 'I dag' : nice(day)}</h2>${rows.length ? `<small>${left.length ? `${log.length} af ${rows.length} spist` : 'Alt er spist'}</small>` : ''}</div>
     <div class="list">${rows.length ? rows.map(o => o.html).join('') : '<p class="empty">Intet på planen denne dag.</p>'}</div>
     <div class="tools">${day <= t ? '<button data-act="quick">Hurtig-log</button><button data-act="pick-log">Find mad</button>' : ''}${day >= t ? `<button data-act="pick-plan" data-day="${day}">Planlæg</button>` : ''}</div>`;
 }
@@ -318,10 +321,10 @@ function viewToday() {
     ${cookCard(day)}
     ${tasks.length ? `<h2>Gøremål</h2><div class="list">${tasks.map(k => { const on = ticked.includes(k.id); return `<div class="line ${on ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${on}" data-act="task" data-id="${esc(k.id)}"><span class="tick">${on ? '✓' : ''}</span><span class="label">${esc(k.text)}</span></button>${['shop', 'me'].includes(k.go) ? `<button class="side" data-act="open-task" data-go="${k.go}">Åbn</button>` : ''}</div>`; }).join('')}</div>` : ''}
     <div class="slot top"><h2>Næste måltid</h2><button class="quiet" data-act="meals">Se alle</button></div>
-    ${next ? `<div class="list">${mealCard(next)}</div>` : `<p class="muted">${total ? 'Alle dagens måltider er spist 🎉' : 'Der er ingen måltider på planen denne dag.'}</p>`}
+    ${next ? `<div class="list">${mealCard(next)}</div>` : `<p class="muted">${total ? 'Alle dagens måltider er spist' : 'Der er ingen måltider på planen denne dag.'}</p>`}
     <div class="tools"><button data-act="quick">Hurtig-log</button><button data-act="pick-log">Find mad</button></div>
     ${favs.length ? `<div class="slot top"><h2>Favoritter</h2>${favs.length > 4 ? `<button class="quiet" data-act="all-favs">${allFavs ? 'Vis færre' : 'Vis alle'}</button>` : ''}</div>
-    <div class="favs">${favs.slice(0, allFavs ? 99 : 4).map(({ type, x }) => `<button class="t-${look(x.name)[2]}" data-act="log" data-type="${type}" data-id="${esc(x.id)}"><i aria-hidden="true">${look(x.name)[1]}</i><b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}`;
+    <div class="favs">${favs.slice(0, allFavs ? 99 : 4).map(({ type, x }) => `<button data-act="log" data-type="${type}" data-id="${esc(x.id)}">${icon(x.name)}<b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}`;
 }
 /** Måltid ud fra klokken, når man trykker på en favorit. */
 const guessSlot = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; return SLOTS[h < 10.5 ? 0 : h < 14 ? 1 : h < 17 ? 2 : h < 20.5 ? 3 : 4]; };
@@ -338,11 +341,11 @@ function viewShop() {
   const items = [...S.shop].sort((a, b) => a.done - b.done), left = items.filter(i => !i.done);
   const cost = left.reduce((a, i) => a + shopInfo(i).cost, 0);
   return `<header class="hero"><div class="head"><h1>Indkøb</h1>${items.some(i => i.done) ? '<button class="quiet" data-act="shop-clear">Fjern købte</button>' : ''}</div>
-    ${items.length ? `<div class="basket"><strong>${left.length ? `${left.length} ${left.length === 1 ? 'vare' : 'varer'} tilbage` : 'Alt er købt 🎉'}</strong><span>${cost ? kr(cost) : ''}</span></div><div class="bar"><i style="width:${(items.length - left.length) / items.length * 100}%"></i></div>` : ''}
-    <button class="btn" data-act="shop-plan">Hent varer til de næste 7 dage</button></header>
+    ${items.length ? `<div class="basket"><strong>${left.length ? `${left.length} ${left.length === 1 ? 'vare' : 'varer'} tilbage` : 'Alt er købt'}</strong><span>${cost ? kr(cost) : ''}</span></div><div class="bar"><i style="width:${(items.length - left.length) / items.length * 100}%"></i></div>` : ''}
+    <button class="btn alt" data-act="shop-plan">Hent varer til de næste 7 dage</button></header>
     ${S.lists.length ? `<div class="two" style="margin-bottom:14px">${S.lists.map((l, i) => `<button class="btn alt" style="margin:0" data-act="shop-list" data-i="${i}">${esc(l.name)}s liste<br><small>${kr(l.cost)}</small></button>`).join('')}</div>` : ''}
     <form class="adder" id="shop-add"><input name="name" aria-label="Ny vare" placeholder="Tilføj en vare" autocomplete="off" enterkeyhint="done"><button class="btn alt">Tilføj</button></form>
-    <div class="list">${items.length ? items.map(i => `<div class="line ${i.done ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${!!i.done}" data-act="shop-tick" data-id="${esc(i.id)}"><span class="tick">${i.done ? '✓' : ''}</span>${icon(i.name)}<span><span class="label">${esc(i.name)}</span><small>${shopInfo(i).text}</small></span></button><button class="side off" data-act="shop-del" data-id="${esc(i.id)}" aria-label="Slet ${esc(i.name)}">×</button></div>`).join('') : '<p class="empty">Listen er tom. Planlæg nogle måltider, og hent varerne herfra.</p>'}</div>`;
+    <div class="list">${items.length ? items.map(i => `<div class="line ${i.done ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${!!i.done}" data-act="shop-tick" data-id="${esc(i.id)}"><span class="tick">${i.done ? '✓' : ''}</span><span><span class="label">${esc(i.name)}</span><small>${shopInfo(i).text}</small></span></button><button class="side off" data-act="shop-del" data-id="${esc(i.id)}" aria-label="Slet ${esc(i.name)}">×</button></div>`).join('') : '<p class="empty">Listen er tom. Planlæg nogle måltider, og hent varerne herfra.</p>'}</div>`;
 }
 
 function viewFood() {
@@ -419,7 +422,7 @@ function weekChart(key, ws, u, label, steps, goal = S.targets?.[key]) {
   const xs = ws.map((_, i) => LEFT + slot * (i + .5));
   const bar = (i, c) => { const v = ws[i][key]; if (!v) return ''; const W = Math.min(18, slot - 3), t = y(v), h = BOT - t, r = Math.min(4, h), a = xs[i] - W / 2; return `<path class="${c}" d="M${a} ${BOT}V${t + r}q0 ${-r} ${r} ${-r}h${W - 2 * r}q${r} 0 ${r} ${r}V${BOT}z"/>`; };
   charts[key] = { xs, at: ws.findLastIndex(w => w.n), read: i => ws[i].n ? `<strong>${nf(ws[i][key])} ${u}</strong> ${ws[i].name || `uge ${ws[i].no}`}, ${ws[i].n} ${ws[i].n === 1 ? 'dag' : 'dage'}` : `${ws[i].name || `Uge ${ws[i].no}`}: intet registreret`, mark: i => bar(i, 'bar') };
-  return `<div style="--c:var(--${key === 'stepsM' ? 'steps' : key})">${chart(key, label, `${grid(ts, y, right)}${ws.map((w, i) => bar(i, 'bar dim') + `<text x="${xs[i]}" y="${CH - 6}" text-anchor="middle">${w.label || w.no}</text>`).join('')}
+  return `<div>${chart(key, label, `${grid(ts, y, right)}${ws.map((w, i) => bar(i, 'bar dim') + `<text x="${xs[i]}" y="${CH - 6}" text-anchor="middle">${w.label || w.no}</text>`).join('')}
     ${goal ? `<line class="goal" x1="${LEFT}" x2="${right}" y1="${y(goal)}" y2="${y(goal)}"/><text x="${right + 6}" y="${y(goal) - 2}">Mål</text><text x="${right + 6}" y="${y(goal) + 12}">${goal >= 10000 ? `${nf(goal / 1000, 1)}k` : nf(goal)}</text>` : ''}`)}</div>`;
 }
 function pointAt(svg, i) {
