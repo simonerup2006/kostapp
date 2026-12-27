@@ -324,7 +324,8 @@ function viewToday() {
     ${next ? `<div class="list">${mealCard(next)}</div>` : `<p class="muted">${total ? 'Alle dagens måltider er spist' : 'Der er ingen måltider på planen denne dag.'}</p>`}
     <div class="tools"><button data-act="quick">Hurtig-log</button><button data-act="pick-log">Find mad</button></div>
     ${favs.length ? `<div class="slot top"><h2>Favoritter</h2>${favs.length > 4 ? `<button class="quiet" data-act="all-favs">${allFavs ? 'Vis færre' : 'Vis alle'}</button>` : ''}</div>
-    <div class="favs">${favs.slice(0, allFavs ? 99 : 4).map(({ type, x }) => `<button data-act="choose" data-type="${type}" data-id="${esc(x.id)}">${icon(x.name)}<b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}`;
+    <div class="favs">${favs.slice(0, allFavs ? 99 : 4).map(({ type, x }) => `<button data-act="choose" data-type="${type}" data-id="${esc(x.id)}">${icon(x.name)}<b>${esc(x.name)}</b></button>`).join('')}</div>` : ''}
+    ${dayChart()}`;
 }
 /** Måltid ud fra klokken, når man trykker på en favorit. */
 const guessSlot = () => { const h = new Date().getHours() + new Date().getMinutes() / 60; return SLOTS[h < 10.5 ? 0 : h < 14 ? 1 : h < 17 ? 2 : h < 20.5 ? 3 : 4]; };
@@ -421,9 +422,20 @@ function weekChart(key, ws, u, label, steps, goal = S.targets?.[key]) {
   const ts = ticks(0, Math.max(goal || 0, ...ws.map(w => w[key] || 0)) * 1.02 || 1, steps), y = v => BOT - v / ts.at(-1) * (BOT - TOP);
   const xs = ws.map((_, i) => LEFT + slot * (i + .5));
   const bar = (i, c) => { const v = ws[i][key]; if (!v) return ''; const W = Math.min(18, slot - 3), t = y(v), h = BOT - t, r = Math.min(4, h), a = xs[i] - W / 2; return `<path class="${c}" d="M${a} ${BOT}V${t + r}q0 ${-r} ${r} ${-r}h${W - 2 * r}q${r} 0 ${r} ${r}V${BOT}z"/>`; };
-  charts[key] = { xs, at: ws.findLastIndex(w => w.n), read: i => ws[i].n ? `<strong>${nf(ws[i][key])} ${u}</strong> ${ws[i].name || `uge ${ws[i].no}`}, ${ws[i].n} ${ws[i].n === 1 ? 'dag' : 'dage'}` : `${ws[i].name || `Uge ${ws[i].no}`}: intet registreret`, mark: i => bar(i, 'bar') };
+  charts[key] = { xs, at: ws.at(-1).one ? ws.length - 1 : ws.findLastIndex(w => w.n), read: i => ws[i].n ? `<strong>${nf(ws[i][key])} ${u}</strong> ${ws[i].name || `uge ${ws[i].no}`}${ws[i].one ? '' : `, ${ws[i].n} ${ws[i].n === 1 ? 'dag' : 'dage'}`}` : `${ws[i].name || `Uge ${ws[i].no}`}: intet registreret`, mark: i => bar(i, 'bar') };
   return `<div>${chart(key, label, `${grid(ts, y, right)}${ws.map((w, i) => bar(i, 'bar dim') + `<text x="${xs[i]}" y="${CH - 6}" text-anchor="middle">${w.label || w.no}</text>`).join('')}
     ${goal ? `<line class="goal" x1="${LEFT}" x2="${right}" y1="${y(goal)}" y2="${y(goal)}"/><text x="${right + 6}" y="${y(goal) - 2}">Mål</text><text x="${right + 6}" y="${y(goal) + 12}">${goal >= 10000 ? `${nf(goal / 1000, 1)}k` : nf(goal)}</text>` : ''}`)}</div>`;
+}
+/** De sidste 7 dage på I dag. Et tryk skifter mellem kalorier og protein. */
+function dayChart() {
+  const t = today(), key = S.dayKey === 'protein' ? 'protein' : 'kcal', other = key === 'kcal' ? 'protein' : 'kalorier';
+  const ds = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(t, i - 6), l = S.log[d] || [], sums = Object.fromEntries(['kcal', 'protein'].map(k => [k, l.reduce((a, e) => a + e[k] * e.amount, 0)]));
+    return { ...sums, n: l.length, one: true, label: DAYS[wdOf(d)], name: d === t ? 'I dag' : nice(d) };
+  });
+  charts = {};
+  return `<section class="card" style="margin-top:20px"><div class="slot top" style="margin:0"><h3 style="flex:1">${key === 'kcal' ? 'Kalorier' : 'Protein'}, 7 dage</h3><button class="quiet" data-act="day-key">Vis ${other}</button></div>
+    ${weekChart(key, ds, key === 'kcal' ? 'kcal' : 'g', `${key === 'kcal' ? 'Kalorier' : 'Protein'} pr. dag de sidste 7 dage`, key === 'kcal' ? [100, 200, 500, 1000, 2000, 5000] : [5, 10, 20, 50, 100, 200, 500])}</section>`;
 }
 function pointAt(svg, i) {
   const c = charts[svg.dataset.chart]; c.at = Math.max(0, Math.min(c.xs.length - 1, i));
@@ -686,6 +698,7 @@ const acts = {
   },
   'log-to': b => { const n = +$('#sheet [name=amount]:checked').value; close(); addLog(b.dataset.type, find(b.dataset.type, b.dataset.id), n, null, b.dataset.slot); },
   quick: () => { pickSlot = guessSlot(); swapping = null; acts.custom(); },
+  'day-key': () => { S.dayKey = S.dayKey === 'protein' ? 'kcal' : 'protein'; commit(); },
   macros: () => { S.macros = !S.macros; commit(); },
   unfold: b => { opened = opened === b.dataset.id ? null : b.dataset.id; swapId = null; render(); },
   step: b => {
