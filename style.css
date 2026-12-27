@@ -211,3 +211,7 @@ h2[id] { scroll-margin-top: 16px; }
 dialog .finder .more .list { margin-bottom: 12px; }
 .finder .web { margin: 12px 0 8px; }
 .finder a { color: var(--accent); }
+a.btn { text-decoration: none; display: grid; place-items: center; color: var(--on-accent); }
+.cook { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.cook span { flex: 1; min-width: 0; }
+.cook small { display: block; }

@@ -21,14 +21,15 @@ const nice = (s, o = { weekday: 'long', day: 'numeric', month: 'short' }) => {
 };
 
 /* ---------- Data ---------- */
-const fresh = () => ({ v: 1, foods: structuredClone(START_FOODS), recipes: structuredClone(START_RECIPES), log: {}, plan: {}, shop: [], profile: null, targets: null, weights: {}, lastBackup: null, snooze: null, fixed: null, lists: [], taskDone: {}, planSeen: false });
+const fresh = () => ({ v: 1, foods: structuredClone(START_FOODS), recipes: structuredClone(START_RECIPES), log: {}, plan: {}, shop: [], profile: null, targets: null, weights: {}, lastBackup: null, snooze: null, fixed: null, lists: [], taskDone: {}, planSeen: false, cook: null });
 const valid = s => s && s.v === 1 && Array.isArray(s.foods) && Array.isArray(s.recipes) && Array.isArray(s.shop)
   && s.log && typeof s.log === 'object' && s.plan && typeof s.plan === 'object';
 /** Tilføjer felter, som ældre data og kopier mangler. */
 function upgrade(s) {
   const w = s.weights && typeof s.weights === 'object' ? s.weights : {};
   s.weights = Object.fromEntries(Object.entries(w).filter(([d, kg]) => /^\d{4}-\d\d-\d\d$/.test(d) && kg > 0));
-  s.lastBackup ??= null; s.snooze ??= null; s.fixed ??= null; s.taskDone ??= {}; s.planSeen ??= false;
+  s.lastBackup ??= null; s.snooze ??= null; s.fixed ??= null; s.taskDone ??= {}; s.planSeen ??= false; s.cook ??= null;
+  for (const t of s.fixed?.tasks || []) if (/^Handl ind, og lav frokost til \d dage$/.test(t.text)) t.text = 'Handl ind';
   if (!Array.isArray(s.lists)) s.lists = [];
   // Kostplanens mælk med kreatin blev til en proteindrik. Rører ikke en opskrift, brugeren selv har rettet.
   const shake = s.recipes.find(x => x.id === 'k-maelk' && x.name === 'Sødmælk med kreatin');
@@ -98,6 +99,33 @@ function addFixed(t) {
   for (const m of S.fixed.filled) if (m >= monday(today())) place(m, t);
   fill(monday(t.from)); fillWeeks();
 }
+/* ---------- Maddage ---------- */
+const cooking = () => S.cook || (S.fixed ? { days: [0, 3], hour: 16 } : null);
+const isCookDay = d => !!cooking()?.days.includes(wdOf(d)) && !(S.fixed?.items.length && d < S.fixed.items[0].from);
+const nextCook = d => { for (let i = 1; i <= 7; i++) if (isCookDay(addDays(d, i))) return addDays(d, i); return null; };
+/** Retter til flere dage, der skal laves på dag d, så de rækker til næste maddag. */
+function toCook(d) {
+  const n = between(d, nextCook(d) || addDays(d, 7)), out = new Map();
+  for (let i = 0; i < n; i++) for (const p of S.plan[addDays(d, i)] || []) {
+    const x = p.type === 'recipe' && recipe(p.ref);
+    if (!x || x.portions <= 1) continue;
+    const o = out.get(x.id) || { x, portions: 0, freeze: 0 };
+    o.portions += p.amount; if (n > 3 && i > 1) o.freeze += p.amount;
+    out.set(x.id, o);
+  }
+  return [...out.values()];
+}
+const portions = n => `${nf(n, 1)} ${n === 1 ? 'portion' : 'portioner'}`;
+function cookCard(d) {
+  const c = cooking(); if (!c) return '';
+  const day = s => nice(s, { weekday: 'long' }).toLowerCase(), next = nextCook(d);
+  if (!isCookDay(d)) return next && between(d, next) === 1 ? `<section class="card"><h3>I morgen er det maddag 👨‍🍳</h3><p class="muted" style="margin:4px 0 0">${nice(next)} kl. ${c.hour}. ${toCook(next).map(o => `${esc(o.x.name)}, ${portions(o.portions)}`).join('. ')}</p></section>` : '';
+  const list = toCook(d), on = (S.taskDone[d] || []).includes('cook');
+  return `<section class="card"><h3>${on ? 'Maden er lavet 🎉' : `Maddag kl. ${c.hour} 👨‍🍳`}</h3><p class="muted" style="margin:4px 0 8px">${next ? `Maden skal række til ${day(next)}.` : ''}</p>
+    ${on ? '' : list.length ? list.map(o => `<div class="cook">${icon(o.x.name)}<span><b>${esc(o.x.name)}</b><small>${portions(o.portions)}${o.freeze ? `, frys ${nf(o.freeze, 1)} af dem` : ''}</small></span><button class="quiet" data-act="show-recipe" data-id="${esc(o.x.id)}">Opskrift</button></div>`).join('') : '<p>Der er ingen retter til flere dage på planen.</p>'}
+    <button class="btn ${on ? 'alt' : ''}" data-act="task" data-id="cook">${on ? 'Fortryd' : 'Jeg har lavet maden'}</button></section>`;
+}
+
 function useKostplan() {
   const from = today() > KOSTPLAN.start ? today() : KOSTPLAN.start, k = structuredClone(KOSTPLAN);
   for (const f of [...k.foods, ...structuredClone(START_FOODS)]) if (!food(f.id) && (k.foods.includes(f) || k.recipes.some(r => r.items.some(i => i.food === f.id)))) S.foods.push(f);
@@ -199,6 +227,7 @@ function viewToday() {
     ${isToday && backupDue() ? `<section class="card"><h3>Tid til en kopi</h3><p class="muted" style="margin-top:4px">${S.lastBackup ? `Det er ${between(S.lastBackup, today())} dage siden, du sidst gemte en.` : 'Du har ikke gemt en kopi endnu.'} Vælg Arkivér i Filer og derefter iCloud Drive.</p>
       <div class="two"><button class="btn" data-act="export">Gem en kopi</button><button class="btn alt" style="margin:0" data-act="snooze">I morgen</button></div></section>` : ''}
     ${!S.fixed && !S.planSeen ? `<section class="card"><h3>Din kostplan er klar</h3><p class="muted" style="margin-top:4px">Fem måltider om dagen, ca. 3.200 kcal, med indkøbslister og gøremål. Dit dagsmål bliver sat til 3.200 kcal.</p><div class="two"><button class="btn" data-act="use-plan">Brug planen</button><button class="btn alt" style="margin:0" data-act="skip-plan">Ikke nu</button></div></section>` : ''}
+    ${cookCard(day)}
     ${tasks.length ? `<h2>Gøremål</h2><div class="list">${tasks.map(k => { const on = ticked.includes(k.id); return `<div class="line ${on ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${on}" data-act="task" data-id="${esc(k.id)}"><span class="tick">${on ? '✓' : ''}</span><span class="label">${esc(k.text)}</span></button>${['shop', 'me'].includes(k.go) ? `<button class="side" data-act="open-task" data-go="${k.go}">Åbn</button>` : ''}</div>`; }).join('')}</div>` : ''}
     <div class="slot top"><h2>Måltider</h2><button class="quiet" data-act="meals">Se alle</button></div>
     ${next ? `<div class="list">${planLine(next)}</div><p class="muted">${total - planned.length} af ${total} måltider er spist.</p>` : `<p class="muted">${total ? 'Alle dagens måltider er spist 🎉' : 'Der er ingen måltider på planen denne dag.'}</p>`}
@@ -223,6 +252,7 @@ function viewPlan() {
       return `<h2 id="d-${d}">${nice(d)}${d === today() ? ' (i dag)' : ''}</h2><div class="list">${list.map(p => `<div class="line"><button class="row" data-act="plan-item" data-day="${d}" data-id="${esc(p.id)}">${icon(find(p.type, p.ref).name)}<span>${esc(find(p.type, p.ref).name)}<small>${p.slot}${p.amount === 1 ? '' : ` · ${nf(p.amount, 2)} portioner`}${eaten(d, p) ? ' · spist' : ''}</small></span></button>${eaten(d, p) ? '' : `<button class="side" data-act="swap" data-day="${d}" data-id="${esc(p.id)}" aria-label="Skift ${esc(find(p.type, p.ref).name)}">Skift</button>`}</div>`).join('')}
         <div class="line"><button class="row" data-act="pick-plan" data-day="${d}"><span class="add">Tilføj</span><small class="num">${list.length ? facts(t) : ''}</small></button></div></div>`;
     }).join('')}
+    <h2>Maddage</h2><p class="muted">${cooking() ? `Hver ${cooking().days.map(i => nice(addDays(week, i), { weekday: 'long' }).toLowerCase()).join(' og ')} kl. ${cooking().hour}.` : 'Vælg de dage, hvor du laver mad til flere dage.'}</p><button class="btn alt" data-act="cook-days">Ret maddage og alarm</button>
     <h2>Fast ugeplan</h2>${S.fixed ? `<p class="muted">Planen gentages hver uge.</p><button class="btn alt" data-act="tasks">Ret faste gøremål</button><button class="quiet danger" data-act="stop-plan">Stop den faste plan</button>` : '<p class="muted">Kostplanen til vægtøgning med fem måltider om dagen.</p><button class="btn" data-act="use-plan">Brug planen</button>'}`;
 }
 
@@ -585,6 +615,23 @@ const acts = {
   tasks: () => open('Faste gøremål', `<div class="list">${[...S.fixed.tasks].sort((a, b) => a.wd - b.wd).map(t => `<div class="line"><div class="row"><span>${esc(t.text)}<small>Hver ${nice(addDays(monday(today()), t.wd), { weekday: 'long' }).toLowerCase()}</small></span></div><button type="button" class="side off" data-act="task-del" data-id="${esc(t.id)}" aria-label="Slet ${esc(t.text)}">×</button></div>`).join('')}</div>
     <h3 style="margin:18px 0 12px">Nyt gøremål</h3>${field('text', 'Hvad skal du?', '', '')}<label>Ugedag<select name="wd">${DAYS.map((_, i) => opt(i, nice(addDays(monday(today()), i), { weekday: 'long' }))).join('')}</select></label><button class="btn">Tilføj</button>`,
     fd => { S.fixed.tasks.push({ id: uid(), wd: +fd.get('wd'), text: text(fd, 'text', 'Teksten'), go: null, from: today() }); }),
+  'cook-days': () => {
+    const c = cooking() || { days: [], hour: 16 };
+    open('Maddage', `<div class="field">Dage<div class="chips">${DAYS.map((n, i) => `<label><input type="checkbox" name="wd" value="${i}" ${c.days.includes(i) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
+      <label>Tidspunkt<select name="hour">${Array.from({ length: 14 }, (_, i) => opt(i + 8, `Kl. ${i + 8}`, c.hour)).join('')}</select></label><button class="btn">Gem</button>`, fd => {
+      const days = fd.getAll('wd').map(Number);
+      if (!days.length) throw new Bad('Vælg mindst én dag.');
+      S.cook = { days, hour: +fd.get('hour') };
+      if (S.fixed) {
+        const from = S.fixed.items[0]?.from || today(), old = S.fixed.tasks.filter(t => t.text === 'Handl ind');
+        if (old.length) S.fixed.tasks = [...S.fixed.tasks.filter(t => t.text !== 'Handl ind'), ...days.map(wd => old.find(t => t.wd === wd) || { id: uid(), wd, text: 'Handl ind', go: 'shop', from })];
+      }
+      acts['cook-alarm'](); return true;
+    });
+  },
+  'cook-alarm': () => open('Få en alarm', `<p>Tryk på hver dag, og vælg at tilføje begivenheden i Kalender. Så giver din iPhone besked hver uge.</p>
+    ${cooking().days.map(i => `<a class="btn" href="kalender/${i}-${cooking().hour}.ics" target="_blank" rel="noopener">${nice(addDays(monday(today()), i), { weekday: 'long' })} kl. ${cooking().hour}</a>`).join('')}
+    <p class="muted" style="margin-top:14px">Skifter du dage senere, skal du selv slette de gamle i Kalender.</p>`),
   'task-del': b => { S.fixed.tasks = S.fixed.tasks.filter(t => t.id !== b.dataset.id); commit(); acts.tasks(); },
   'shop-list': b => {
     const names = S.lists[+b.dataset.i].items;

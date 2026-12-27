@@ -73,7 +73,7 @@ const KOSTPLAN = {
     ['Morgenmad', 'recipe', 'k-morgen'], ['Frokost', 'recipe', wd < 3 ? 'k-pasta' : 'k-ris'], ['Mellemmåltid 1', 'recipe', 'k-toast'],
     ['Aftensmad', 'food', 'hjemme'], ['Mellemmåltid 2', 'recipe', 'k-maelk'],
   ].map(([slot, type, ref]) => ({ wd, slot, type, ref, amount: 1 }))),
-  tasks: [[0, 'Handl ind, og lav frokost til 3 dage', 'shop'], [3, 'Handl ind, og lav frokost til 4 dage', 'shop'], [4, 'Tag lørdagens frokost op af fryseren'],
+  tasks: [[0, 'Handl ind', 'shop'], [3, 'Handl ind', 'shop'], [4, 'Tag lørdagens frokost op af fryseren'],
     [5, 'Tag søndagens frokost op af fryseren'], [6, 'Vej dig, og tag et billede', 'me']],
   lists: [
     { name: 'Mandag', cost: 350, items: ['2 rugbrød', '1 toastbrød', '30 æg', '3 L sødmælk', '500 g hakket grisekød (eller 200 g ekstra røde linser)', '2 glas tomatsovs', '1 kg pasta', 'Ris', 'Røde linser', 'Løg', 'Smør', 'Ost', 'Havregryn', 'Peanutbutter', 'Nutella', 'Nødder', 'Proteinpulver'] },
