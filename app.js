@@ -383,7 +383,7 @@ function copyLog(list, slot, text) {
 function logCard() {
   const slot = slotNow(), top = topFive();
   return `<section class="card log"><form class="adder" id="say"><input name="say" aria-label="Skriv, hvad du har spist" placeholder="2 æg og et stykke rugbrød" autocomplete="off" enterkeyhint="done"><button class="btn">Log</button></form><p class="err" role="alert"></p>
-    <div class="strip"><select id="slot-now" aria-label="Måltid">${SLOTS.map(n => opt(n, n, slot)).join('')}</select>${canRepeat(slot) ? `<button data-act="again" data-slot="${slot}">↻ Som i går</button>` : ''}${top.map((e, i) => `<button data-act="top" data-i="${i}">${esc(e.name)}</button>`).join('')}</div>
+    <div class="strip"><select id="slot-now" aria-label="Måltid">${SLOTS.map(n => opt(n, n, slot)).join('')}</select>${canRepeat(slot) ? `<button data-act="again" data-slot="${slot}">↻ Som i går</button>` : ''}${top.map((e, i) => `<button data-act="top" data-i="${i}" title="${esc(e.name)}">${esc(e.name)}</button>`).join('')}</div>
     <div class="tools"><button data-act="quick">Hurtig-log</button><button data-act="pick-log">Find mad</button></div></section>`;
 }
 /** Madvarer og opskrifter, som teksten kan passe til. Brugerens egne kommer først. */

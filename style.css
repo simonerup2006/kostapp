@@ -206,9 +206,9 @@ ol { padding-left: 22px; } li { margin-bottom: 8px; }
 .sizes button { flex: 1; min-height: 44px; border-radius: 10px; background: var(--well); font-weight: 600; font-size: 15px; text-align: center; }
 .sizes [aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 .log { padding: 12px; } .log .adder input { background: var(--bg); } .log .err { margin: 8px 0 0; }
-.strip { display: flex; gap: 8px; margin: 10px -12px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
+.strip { display: flex; gap: 8px; margin: 10px -12px; padding: 0 28px 0 12px; overflow-x: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to left, transparent, #000 28px); mask-image: linear-gradient(to left, transparent, #000 28px); } /* kanten tones ud, så man kan se, at rækken kan rulles */
 .strip::-webkit-scrollbar { display: none; }
-.strip > * { flex: none; width: auto; max-width: 210px; min-height: 44px; margin: 0; padding: 0 14px; border: 0; border-radius: 12px; background: var(--well); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip > * { flex: none; width: auto; max-width: 280px; min-height: 44px; margin: 0; padding: 0 14px; border: 0; border-radius: 12px; background: var(--well); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .strip select { color: var(--accent); } .strip small { margin-left: 6px; font-weight: 400; }
 .idea { display: flex; align-items: center; gap: 12px; } .idea span { flex: 1; min-width: 0; } .idea i { font-style: normal; font-size: 26px; color: var(--accent); }
 .note { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; } .note .quiet { flex: none; margin-left: auto; padding: 0; }
