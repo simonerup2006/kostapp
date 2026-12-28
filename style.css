@@ -188,3 +188,10 @@ ol { padding-left: 22px; } li { margin-bottom: 8px; }
 .tools button { flex: 1; min-height: 44px; border-radius: 12px; background: var(--well); font-weight: 600; font-size: 15px; text-align: center; }
 .pick { display: flex; justify-content: space-between; align-items: center; min-height: 48px; font-weight: 600; }
 .pick small { color: var(--accent); }
+.left { flex: 1; margin: 0; } .left b { font: 600 26px system-ui, -apple-system, sans-serif; }
+.left.over b { color: var(--bad); } .bar.over i { background: var(--bad); }
+.sum { display: block; font-size: 40px; font-weight: 600; line-height: 1.2; text-align: right; }
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 14px; }
+.keys button { min-height: 52px; border-radius: 12px; background: var(--well); font-size: 22px; font-weight: 600; text-align: center; }
+.keys .op { color: var(--accent); }
+.keys button:active { background: var(--line); }

@@ -21,7 +21,7 @@ const nice = (s, o = { weekday: 'long', day: 'numeric', month: 'short' }) => {
 };
 
 /* ---------- Data ---------- */
-const fresh = () => ({ v: 1, foods: structuredClone(START_FOODS), recipes: structuredClone(START_RECIPES), log: {}, plan: {}, shop: [], profile: null, targets: null, weights: {}, lastBackup: null, snooze: null, fixed: null, lists: [], taskDone: {}, planSeen: false, cook: null, steps: {}, stepGoal: 8000 });
+const fresh = () => ({ v: 1, foods: structuredClone(START_FOODS), recipes: structuredClone(START_RECIPES), log: {}, plan: {}, shop: [], profile: null, targets: null, weights: {}, lastBackup: null, snooze: null, fixed: null, lists: [], taskDone: {}, planSeen: false, cook: null, steps: {}, stepGoal: 8000, money: { budget: null, per: 'week', items: [] } });
 const valid = s => s && s.v === 1 && Array.isArray(s.foods) && Array.isArray(s.recipes) && Array.isArray(s.shop)
   && s.log && typeof s.log === 'object' && s.plan && typeof s.plan === 'object';
 /** Tilføjer felter, som ældre data og kopier mangler. */
@@ -32,6 +32,8 @@ function upgrade(s) {
   s.steps = Object.fromEntries(Object.entries(s.steps && typeof s.steps === 'object' ? s.steps : {}).filter(([d, n]) => /^\d{4}-\d\d-\d\d$/.test(d) && n >= 0 && n <= 200000));
   if (!(s.stepGoal > 0)) s.stepGoal = 8000;
   for (const t of s.fixed?.tasks || []) if (/^Handl ind, og lav frokost til \d dage$/.test(t.text)) t.text = 'Handl ind';
+  const m = s.money || {};
+  s.money = { budget: m.budget > 0 ? m.budget : null, per: m.per === 'month' ? 'month' : 'week', items: (Array.isArray(m.items) ? m.items : []).filter(i => i && /^\d{4}-\d\d-\d\d$/.test(i.d) && Number.isFinite(i.kr)) };
   if (!Array.isArray(s.lists)) s.lists = [];
   // Kostplanens mælk med kreatin blev til en proteindrik. Rører ikke en opskrift, brugeren selv har rettet.
   const shake = s.recipes.find(x => x.id === 'k-maelk' && x.name === 'Sødmælk med kreatin');
@@ -338,12 +340,37 @@ function shopInfo(i) {
   const size = f.piece === f.pack ? `${n} stk.` : `${n} pk. a ${grams(f, f.pack)} (skal bruge ${grams(f, i.g)})`;
   return { text: size + (cost ? ` · ${kr(cost)}` : ''), cost };
 }
+/* ---------- Madbudget ---------- */
+const money = n => `${n < 0 ? '-' : ''}${Math.abs(n).toLocaleString('da-DK', { minimumFractionDigits: Math.round(n * 100) % 100 ? 2 : 0, maximumFractionDigits: 2 })} kr.`;
+/** Første dag i den uge eller måned, som dagen hører til. */
+const periodOf = d => S.money.per === 'month' ? d.slice(0, 7) + '-01' : monday(d);
+const spent = start => Math.round(S.money.items.filter(i => periodOf(i.d) === start).reduce((a, i) => a + i.kr, 0) * 100) / 100;
+/** Regner et stykke med +, - og gange ud. Null, hvis det ikke giver mening. */
+function calc(text) {
+  const t = String(text).replace(/\s/g, '').replace(/,/g, '.').replace(/−/g, '-').replace(/[×x]/gi, '*').replace(/[-+*]+$/, '');
+  if (!/^-?\d+\.?\d*([-+*]\d+\.?\d*)*$/.test(t)) return null;
+  const sum = t.match(/[-+]?[^-+]+/g).reduce((a, part) => a + part.split('*').reduce((x, n) => x * Number(n), 1), 0);
+  return Math.round(sum * 100) / 100;
+}
+const showSum = () => { const v = $('#sheet [name=sum]').value, n = calc(v); $('#sum-out').textContent = n === null ? (v ? '–' : '0 kr.') : money(n); };
+function budgetCard() {
+  const { budget, per, items } = S.money, now = periodOf(today()), name = per === 'month' ? 'denne måned' : 'denne uge';
+  if (!budget) return `<section class="card"><div class="slot top" style="margin:0;min-height:0"><h3 style="flex:1">Madbudget</h3><button class="quiet" data-act="budget">Sæt budget</button></div></section>`;
+  const used = spent(now), left = Math.round((budget - used) * 100) / 100, mine = items.filter(i => periodOf(i.d) === now).sort((a, b) => b.d.localeCompare(a.d));
+  const old = [...new Set(items.map(i => periodOf(i.d)))].filter(p => p < now).sort().reverse().slice(0, 6);
+  return `<section class="card budget"><div class="slot top" style="margin:0;min-height:0"><p class="left ${left < 0 ? 'over' : ''}"><b>${money(Math.abs(left))}</b> ${left < 0 ? 'over budgettet' : 'tilbage'}</p><button class="quiet" data-act="budget">Ret</button></div>
+    <p class="muted" style="margin:0">Brugt ${money(used)} af ${money(budget)} ${name}</p><div class="bar ${left < 0 ? 'over' : ''}" style="margin:10px 0 14px"><i style="width:${Math.max(0, Math.min(100, used / budget * 100))}%"></i></div>
+    <button class="btn" data-act="spend">Afregn et køb</button>
+    ${mine.length || old.length ? `<details><summary>Se dine køb</summary><div class="list">${mine.map(i => `<div class="line"><div class="row"><span>${esc(i.note || 'Indkøb')}<small>${nice(i.d)}</small></span><span class="num">${money(i.kr)}</span></div><button class="side off" data-act="spend-del" data-id="${esc(i.id)}" aria-label="Slet ${esc(i.note || 'køb')}">×</button></div>`).join('')}
+      ${old.map(p => `<div class="line"><div class="row"><span>${per === 'month' ? nice(p, { month: 'long', year: 'numeric' }) : `Ugen fra ${nice(p, { day: 'numeric', month: 'short' })}`}<small>tidligere</small></span><span class="num">${money(spent(p))}</span></div></div>`).join('')}</div></details>` : ''}</section>`;
+}
 function viewShop() {
   const items = [...S.shop].sort((a, b) => a.done - b.done), left = items.filter(i => !i.done);
   const cost = left.reduce((a, i) => a + shopInfo(i).cost, 0);
   return `<header class="hero"><div class="head"><h1>Indkøb</h1>${items.some(i => i.done) ? '<button class="quiet" data-act="shop-clear">Fjern købte</button>' : ''}</div>
     ${items.length ? `<div class="basket"><strong>${left.length ? `${left.length} ${left.length === 1 ? 'vare' : 'varer'} tilbage` : 'Alt er købt'}</strong><span>${cost ? kr(cost) : ''}</span></div><div class="bar"><i style="width:${(items.length - left.length) / items.length * 100}%"></i></div>` : ''}
     <button class="btn alt" data-act="shop-plan">Hent varer til de næste 7 dage</button></header>
+    ${budgetCard()}
     ${S.lists.length ? `<div class="two" style="margin-bottom:14px">${S.lists.map((l, i) => `<button class="btn alt" style="margin:0" data-act="shop-list" data-i="${i}">${esc(l.name)}s liste<br><small>${kr(l.cost)}</small></button>`).join('')}</div>` : ''}
     <form class="adder" id="shop-add"><input name="name" aria-label="Ny vare" placeholder="Tilføj en vare" autocomplete="off" enterkeyhint="done"><button class="btn alt">Tilføj</button></form>
     <div class="list">${items.length ? items.map(i => `<div class="line ${i.done ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${!!i.done}" data-act="shop-tick" data-id="${esc(i.id)}"><span class="tick">${i.done ? '✓' : ''}</span><span><span class="label">${esc(i.name)}</span><small>${shopInfo(i).text}</small></span></button><button class="side off" data-act="shop-del" data-id="${esc(i.id)}" aria-label="Slet ${esc(i.name)}">×</button></div>`).join('') : '<p class="empty">Listen er tom. Planlæg nogle måltider, og hent varerne herfra.</p>'}</div>`;
@@ -698,6 +725,34 @@ const acts = {
   },
   'log-to': b => { const n = +$('#sheet [name=amount]:checked').value; close(); addLog(b.dataset.type, find(b.dataset.type, b.dataset.id), n, null, b.dataset.slot); },
   quick: () => { pickSlot = guessSlot(); swapping = null; acts.custom(); },
+  budget: () => open('Madbudget', `${field('budget', 'Hvor meget vil du bruge? (kr.)', S.money.budget ?? '')}<label>Pr.<select name="per">${opt('week', 'Uge (fra mandag)', S.money.per)}${opt('month', 'Måned', S.money.per)}</select></label><button class="btn">Gem</button>`, fd => {
+    S.money.budget = need(fd, 'budget', 'Budgettet', 1, 100000); S.money.per = fd.get('per');
+  }),
+  spend: () => {
+    const list = Math.round(S.shop.filter(i => i.done).reduce((a, i) => a + shopInfo(i).cost, 0));
+    open('Afregn et køb', `<output id="sum-out" class="sum">0 kr.</output><input name="sum" inputmode="none" autocomplete="off" aria-label="Regnestykke" placeholder="Tast beløbet, f.eks. 25+12,50">
+      <div class="keys">${['7', '8', '9', '⌫', '4', '5', '6', '×', '1', '2', '3', '−', '0', ',', '=', '+'].map(k => `<button type="button" data-act="key" data-k="${k}" ${{ '⌫': 'aria-label="Slet"', '×': 'aria-label="Gange"', '−': 'aria-label="Minus"' }[k] || ''} ${/\d|,/.test(k) ? '' : 'class="op"'}>${k}</button>`).join('')}</div>
+      ${list ? `<button type="button" class="quiet" data-act="key" data-k="list" data-n="${list}">Brug prisen på det, du har krydset af (ca. ${list} kr.)</button>` : ''}
+      <div class="two"><label>Hvor?<input name="note" autocomplete="off" placeholder="F.eks. Netto" maxlength="60"></label><label>Dag<input type="date" name="d" value="${today()}" max="${today()}"></label></div><button class="btn">Træk fra budgettet</button>`, fd => {
+      const kr = calc(fd.get('sum')), d = String(fd.get('d'));
+      if (!kr || Math.abs(kr) > 100000) throw new Bad('Tast et beløb først.');
+      if (!/^\d{4}-\d\d-\d\d$/.test(d) || d > today()) throw new Bad('Vælg en dag, der ikke ligger i fremtiden.');
+      S.money.items.push({ id: uid(), d, kr, note: String(fd.get('note')).trim() });
+      const left = S.money.budget - spent(periodOf(today()));
+      toast(left < 0 ? `Gemt. Du er ${money(-left)} over budgettet.` : `Gemt. Du har ${money(left)} tilbage.`);
+    });
+  },
+  key: b => {
+    const i = $('#sheet [name=sum]'), k = b.dataset.k; let v = i.value;
+    if (k === '⌫') v = v.slice(0, -1);
+    else if (k === '=') { const n = calc(v); if (n !== null) v = String(n).replace('.', ',').replace('-', '−'); }
+    else if (k === 'list') v = b.dataset.n;
+    else if ('×−+'.includes(k)) v = v ? v.replace(/[×−+*-]$/, '') + k : k === '−' ? k : v;
+    else if (k === ',') { const last = v.split(/[×−+*-]/).pop(); if (!last.includes(',')) v += last ? ',' : '0,'; }
+    else v += k;
+    i.value = v; i.scrollLeft = 9999; $('#sheet-error').textContent = ''; showSum();
+  },
+  'spend-del': b => { const i = S.money.items.find(i => i.id === b.dataset.id); S.money.items = S.money.items.filter(o => o !== i); commit(); toast('Købet er slettet', () => { S.money.items.push(i); commit(); }); },
   'day-key': () => { S.dayKey = S.dayKey === 'protein' ? 'kcal' : 'protein'; commit(); },
   macros: () => { S.macros = !S.macros; commit(); },
   unfold: b => { opened = opened === b.dataset.id ? null : b.dataset.id; swapId = null; render(); },
@@ -911,6 +966,7 @@ document.addEventListener('click', ev => {
   else if (ev.target === sheet) close();
 });
 document.addEventListener('input', ev => {
+  if (ev.target.name === 'sum') showSum();
   if (ev.target.matches('.search')) search(ev.target.closest('.finder'));
 });
 document.addEventListener('pointerdown', pointChart);
