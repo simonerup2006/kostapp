@@ -268,6 +268,7 @@ const SHAPES = {
   egg: 'M12 3c3 0 6 6 6 10.5a6 6 0 0 1-12 0C6 9 9 3 12 3z', fruit: 'M12 8c-2-2-7-1-7 5 0 4 3 8 5 8 1 0 1-.5 2-.5s1 .5 2 .5c2 0 5-4 5-8 0-6-5-7-7-5zM12 8c0-2 1-4 3-5',
   leaf: 'M5 19C4 10 9 4 20 4c0 11-6 16-15 15zM5 19l8-8', cheese: 'M3 11l13-6a5 5 0 0 1 5 6v8H3zM3 11h18M8 15h.01M15 15h.01',
   grain: 'M12 21V9M12 13.5c-4 0-5-2-5-5 4 0 5 2 5 5zM12 13.5c4 0 5-2 5-5-4 0-5 2-5 5zM12 9c-2-2-2-4 0-6 2 2 2 4 0 6zM12 19c-4 0-5-2-5-5M12 19c4 0 5-2 5-5',
+  pill: 'M10.5 20.5a4.95 4.95 0 0 1-7-7l10-10a4.95 4.95 0 0 1 7 7zM8.5 8.5l7 7',
   drop: 'M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z', plate: 'M12 6a6 6 0 1 0 .01 0M3 4v5a1.5 1.5 0 0 0 1.5 1.5M4.5 4v16M21 20V4c-1.5 1-2 4-2 8h2',
 };
 // Første match vinder.
@@ -334,15 +335,15 @@ function goalOn(day) {
 function topBar() {
   const log = S.log[day] || [], goal = S.targets && { ...S.targets, kcal: goalOn(day) };
   if (!goal) return '<button class="btn" data-act="goal">Beregn dit dagsmål</button>';
-  const t = sum(log.map(e => times({ ...e, fat: 0, carb: 0 }, e.amount))), left = (k, u) => { const n = Math.round(goal[k] - t[k]); return n > 0 ? `<span><b>${nf(n)}</b> ${u} tilbage</span>` : `<span><b>✓</b> ${u} nået</span>`; };
+  const t = sum(log.map(e => times({ ...e, fat: 0, carb: 0 }, e.amount))), left = (k, u) => { const n = Math.round(goal[k] - t[k]); const meter = `<i class="meter"><i style="width:${Math.min(100, t[k] / goal[k] * 100)}%"></i></i>`; return `<span>${n > 0 ? `<b>${nf(n)}</b> ${u} tilbage` : `<b>✓</b> ${u} nået`}${meter}</span>`; };
   const known = log.filter(e => e.fat != null && e.carb != null), m = sum(known.map(e => times(e, e.amount))), gaps = log.length - known.length;
   return `<button class="topbar" data-act="macros" aria-expanded="${!!S.macros}">${left('kcal', 'kcal')}${left('protein', 'g protein')}${S.macros ? `<small>Spist: ${nf(m.fat)} g fedt · ${nf(m.carb)} g kulhydrat${gaps ? ` (mangler for ${gaps})` : ''}${goal.kcal < S.targets.kcal ? `<br>Dagens mål er ${nf(goal.kcal)} kcal, fordi du var over tidligere på ugen` : ''}</small>` : ''}</button>`;
 }
-const DAILY = [['water', '💧', 'Vand', n => `${nf(n / 2, 1)} af 3 liter`, i => `${nf(i / 2, 1)} liter vand`], ['pills', '💊', 'Vitaminpiller', n => `${n} af 6 piller`, i => `${i} ${i === 1 ? 'pille' : 'piller'}`]];
+const DAILY = [['water', 'drop', 'Vand', n => `${nf(n / 2, 1)} af 3 liter`, i => `${nf(i / 2, 1)} liter vand`], ['pills', 'pill', 'Vitaminpiller', n => `${n} af 6 piller`, i => `${i} ${i === 1 ? 'pille' : 'piller'}`]];
 /** 3 liter vand (seks halve liter) og 6 vitaminpiller. Et tryk fylder op til og med feltet. */
 function dailyCard() {
   const d = S.daily[day] || {};
-  return `<h2>Hver dag</h2><section class="card daily">${DAILY.map(([key, icon, name, text, label]) => { const n = d[key] || 0; return `<div class="slot top"><b>${icon} ${name}</b><small>${n >= 6 ? '✓ ' : ''}${text(n)}</small></div>
+  return `<h2>Hver dag</h2><section class="card daily">${DAILY.map(([key, shape, name, text, label]) => { const n = d[key] || 0; return `<div class="slot top"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${SHAPES[shape]}"/></svg><b>${name}</b><small>${n >= 6 ? '✓ ' : ''}${text(n)}</small></div>
     <div class="six" role="group" aria-label="${name}">${[1, 2, 3, 4, 5, 6].map(i => `<button data-act="daily" data-key="${key}" data-n="${i}" aria-pressed="${i <= n}" aria-label="${label(i)}">${key === 'water' ? '½ L' : i}</button>`).join('')}</div>`; }).join('')}</section>`;
 }
 function viewMeals() {
@@ -658,7 +659,7 @@ function viewMe() {
     ${{ trend: viewTrend, steps: viewSteps, photo: viewPhotos }[meSeg]()}`;
 }
 function viewSettings() {
-  const c = cooking(), row = (act, name, sub = '', extra = '') => `<div class="line"><button class="row ${extra}" data-act="${act}" data-v="goal"><span>${name}${sub ? `<small>${sub}</small>` : ''}</span></button></div>`;
+  const c = cooking(), row = (act, name, sub = '', extra = '') => `<div class="line"><button class="row ${extra || 'nav'}" data-act="${act}" data-v="goal"><span>${name}${sub ? `<small>${sub}</small>` : ''}</span></button></div>`;
   return `<h2>Udseende</h2><div class="seg" role="group" aria-label="Udseende">${[['dark', 'Mørk'], ['light', 'Lys'], ['auto', 'Auto']].map(([v, n]) => `<button data-act="theme" data-v="${v}" aria-pressed="${themeNow() === v}">${n}</button>`).join('')}</div>${themeNow() === 'auto' ? '<p class="muted">Følger telefonens lyse og mørke udseende.</p>' : ''}
     <h2>Mad</h2><div class="list">${row('me-seg', 'Dagsmål', S.targets ? facts(S.targets) : 'Ikke sat endnu')}
       ${row('cook-days', 'Maddage og alarm', c ? `${c.days.map(i => DAYS[i]).join(' og ')} kl. ${c.hour}` : 'Ingen valgt')}${row('notify', 'Notifikationer')}

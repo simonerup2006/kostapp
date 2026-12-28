@@ -10,7 +10,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="ikon-192.png">
 <link rel="apple-touch-icon" href="ikon-180.png">
-<link rel="preload" href="gabarito.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script>
 // Udseendet vælges, før siden tegnes, så den ikke blinker. Det hører til telefonen og er ikke med i sikkerhedskopien.
@@ -27,11 +26,11 @@ applyTheme(); lightPhone.addEventListener('change', applyTheme); document.addEve
 <body data-tab="today">
 <main id="view"></main>
 <nav id="tabs" aria-label="Menu">
-  <button data-tab="today"><i aria-hidden="true">📊</i>I dag</button>
-  <button data-tab="plan"><i aria-hidden="true">📅</i>Måltider</button>
-  <button data-tab="shop"><i aria-hidden="true">🛒</i>Indkøb</button>
-  <button data-tab="food"><i aria-hidden="true">🍝</i>Mad</button>
-  <button data-tab="me"><i aria-hidden="true">💪</i>Udvikling</button>
+  <button data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>I dag</button>
+  <button data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v11.5A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5zM3.5 10h17M8 3v4M16 3v4"/></svg>Måltider</button>
+  <button data-tab="shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 4h2.6l2.4 11h10.6l2.2-8H6M9 19.5h.01M16.500 19.5h.01"/></svg>Indkøb</button>
+  <button data-tab="food"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17.500 21v-7M17.500 14c-2 0-3-2.500-3-5.500S16 3 17.500 3z"/></svg>Mad</button>
+  <button data-tab="me"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-9M15.500 6H21v5.500"/></svg>Udvikling</button>
 </nav>
 <dialog id="sheet" aria-labelledby="sheet-title">
   <form id="sheet-form" novalidate>
