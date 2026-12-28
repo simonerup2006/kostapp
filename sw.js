@@ -1,6 +1,6 @@
 // Henter altid nyeste version, når der er net, og bruger den gemte kopi uden net.
 const CACHE = 'kostapp';
-const FILES = ['./', 'index.html', 'style.css', 'data.js', 'library.js', 'health.js', 'app.js', 'gabarito.woff2', 'manifest.webmanifest', 'ikon-180.png', 'ikon-192.png', 'ikon-512.png'];
+const FILES = ['./', 'index.html', 'style.css', 'data.js', 'library.js', 'tekst.js', 'health.js', 'app.js', 'gabarito.woff2', 'manifest.webmanifest', 'ikon-180.png', 'ikon-192.png', 'ikon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

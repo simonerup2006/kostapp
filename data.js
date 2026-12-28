@@ -54,6 +54,31 @@ const START_RECIPES = [
   ({ id, name, portions, fav: !!fav, steps, items: Object.entries(items).map(([food, g]) => ({ food, g })) }));
 
 // Fast kostplan til vægtøgning, ca. 3.200 kcal om dagen. Lægges først ind, når brugeren trykker på knappen i appen.
+// Billig udgave: samme fem måltider, ca. 3.250-3.350 kcal. Ca. 230 kr. om ugen i varer mod ca. 340 kr. i den oprindelige (uden aftensmad derhjemme).
+const BILLIG = {
+  recipes: [
+    ['b-grod', 'Havregrød med banan og peanutbutter', 1, { havre: 120, maelk: 200, banan: 120, peanut: 30 }, 'Kog havregryn med mælk og ca. 2,5 dl vand i 3-4 minutter.\nRør peanutbutter i, og top med banan.'],
+    ['b-pasta', 'Linse-pasta uden kød', 3, { linser: 300, pasta: 300, tomat: 800, log: 200, olie: 30 }, 'Svits hakket løg i olie.\nTilsæt linser, hakkede tomater og ca. 7 dl vand. Lad det simre i 20 minutter, og smag til med salt, peber og oregano.\nKog pastaen, og fordel det hele i 3 bøtter i køleskabet.'],
+    ['b-ris', 'Billige ris med linser', 4, { linser: 200, kidney: 240, tomat: 800, ris: 400, log: 200, olie: 45 }, 'Svits hakket løg i olie.\nTilsæt linser, bønner, hakkede tomater og ca. 5 dl vand. Lad det simre i 20 minutter, og smag til med salt og karry.\nKog risene.\nSæt 2 portioner i køleskabet, og frys 2 ned med det samme.'],
+    ['b-mad', 'Rugbrød med peanutbutter', 1, { rugbrod: 100, peanut: 30 }, '2 skiver rugbrød med peanutbutter.'],
+  ].map(([id, name, portions, items, steps]) => ({ id, name, portions, fav: false, steps, items: Object.entries(items).map(([food, g]) => ({ food, g })) })),
+  week: [0, 1, 2, 3, 4, 5, 6].flatMap(wd => [
+    ['Morgenmad', 'recipe', 'b-grod'], ['Frokost', 'recipe', wd < 3 ? 'b-pasta' : 'b-ris'], ['Mellemmåltid 1', 'recipe', 'b-mad'],
+    ['Aftensmad', 'food', 'hjemme'], ['Mellemmåltid 2', 'recipe', 'k-maelk'],
+  ].map(([slot, type, ref]) => ({ wd, slot, type, ref, amount: 1 }))),
+  lists: [
+    { name: 'Mandag', cost: 200, items: ['1 kg havregryn', '3 L sødmælk', '7 bananer', '1 rugbrød', '2 glas peanutbutter', '500 g røde linser', '1 kg pasta', '2 dåser hakkede tomater', '1 kg løg', 'Rapsolie', 'Proteinpulver (hvis du mangler)'] },
+    { name: 'Torsdag', cost: 60, items: ['2 L sødmælk', '1 kg ris', '1 dåse kidneybønner', '2 dåser hakkede tomater'] },
+  ],
+};
+// Snacks til forslag på I dag: [navn, { madvare: gram }]
+const SNACKS = [
+  ['Skyr med banan', { skyr: 250, banan: 120 }], ['2 kogte æg', { aeg: 110 }], ['Rugbrød med 2 æg', { rugbrod: 100, aeg: 110 }], ['Rugbrød med tun', { rugbrod: 100, tun: 120 }],
+  ['Rugbrød med makrel', { rugbrod: 100, makrel: 125 }], ['Rugbrød med peanutbutter', { rugbrod: 100, peanut: 30 }], ['Havregryn med mælk', { havre: 80, maelk: 250 }], ['Skyr med havregryn', { skyr: 250, havre: 50 }],
+  ['Hytteost på rugbrød', { rugbrod: 100, hytteost: 150 }], ['Et glas mælk og en banan', { maelk: 250, banan: 120 }], ['Proteindrik', { maelk: 400, whey: 30 }], ['Proteinpulver i vand', { whey: 30 }], ['En portion skyr', { skyr: 250 }], ['En dåse tun', { tun: 120 }],
+  ['Havregrød med peanutbutter', { havre: 100, maelk: 300, peanut: 30 }], ['Et glas mælk', { maelk: 250 }], ['En banan', { banan: 120 }], ['En håndfuld nødder', { nodder: 30 }], ['Stor skyr med havregryn og banan', { skyr: 350, havre: 80, banan: 120 }],
+];
+
 const KOSTPLAN = {
   start: '2026-12-28', kcal: 3200, protein: 120,
   foods: [
