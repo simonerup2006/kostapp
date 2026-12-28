@@ -648,6 +648,7 @@ function viewTrend() {
       ${list.length > 1 ? weightChart(list) : last ? `<p class="readout"><strong>${nf(last.kg, 1)} kg</strong> ${nice(last.d, { day: 'numeric', month: 'short' })}</p>` : ''}
       ${list.length > 1 ? `<p>${signed(last.kg - first.kg)} kg siden ${nice(first.d, { day: 'numeric', month: 'long' }).toLowerCase()}.</p>` : ''}
       <p class="muted" style="margin-top:4px">${list.length ? advice(list) : 'Vej dig en gang om ugen, gerne om morgenen, så kan du følge din udvikling her.'}</p>
+      <p class="muted">Ændringer fra dag til dag, f.eks. +0,2 kg, er ofte naturlige udsving fra mad og væske. Kig på udviklingen over flere uger.</p>
       <form class="adder" id="weigh" novalidate><input name="kg" inputmode="decimal" aria-label="Vægt i dag i kg" placeholder="Vægt i dag (kg)" autocomplete="off" style="background:var(--bg)"><button class="btn">Gem</button></form><p class="err" role="alert"></p>
       ${list.length ? `<details><summary>Alle vejninger</summary><div class="list">${[...list].reverse().map(w => `<div class="line"><button class="row" data-act="weight" data-day="${w.d}"><span>${nice(w.d, { day: 'numeric', month: 'short', year: 'numeric' })}</span><span class="num">${nf(w.kg, 1)} kg</span></button></div>`).join('')}</div></details>` : ''}</section>
     ${any ? `<section class="card"><h3>Kalorier pr. dag</h3><p class="muted">Gennemsnit uge for uge</p>${weekChart('kcal', ws, 'kcal', 'Gennemsnitlige kalorier pr. dag, uge for uge', [100, 200, 500, 1000, 2000, 5000])}</section>
