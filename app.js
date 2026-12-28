@@ -516,7 +516,7 @@ function basket() {
 const unbroken = name => esc(name).replace(/(\d) (?=(?:g|kg|l|ml|dl)\b)/gi, '$1&nbsp;');
 /** Er prisen så lav, at den nok er tastet forkert eller kun gælder ét stk.? Varer hentet fra planen måles mod appens cirkapris. Ændrer ikke noget. */
 const tooLow = (i, kr) => kr > 0 && kr < (LOW_PRICE[i.name.toLowerCase()] ?? shopInfo(i).cost * .35);
-const shopNote = i => { const b = buyOf(i), kr = b ? b.kr : lastPrice(i); return [shopInfo(i).text, kr !== undefined && !b ? `sidst ${money(kr)}` : '', kr !== undefined && tooLow(i, kr) ? 'lav pris, tjek evt.' : ''].filter(Boolean).join(' · '); };
+const shopNote = i => { const b = buyOf(i), kr = b ? b.kr : lastPrice(i); return [shopInfo(i).text, kr !== undefined && !b ? `sidst ${money(kr)}` : '', kr !== undefined && tooLow(i, kr) ? 'lav pris?' : ''].filter(Boolean).join(' · '); };
 const listNote = l => { const p = l.items.map(name => S.prices[name.toLowerCase()]); return p.every(x => x !== undefined) ? `sidst ${money(Math.round(p.reduce((a, b) => a + b, 0) * 100) / 100)}` : `${l.items.length} varer`; };
 function viewShop() {
   const items = [...S.shop].sort((a, b) => a.done - b.done);
