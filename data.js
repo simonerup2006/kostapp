@@ -54,7 +54,7 @@ const START_RECIPES = [
   ({ id, name, portions, fav: !!fav, steps, items: Object.entries(items).map(([food, g]) => ({ food, g })) }));
 
 // Fast kostplan til vægtøgning, ca. 3.200 kcal om dagen. Lægges først ind, når brugeren trykker på knappen i appen.
-// Billig udgave: samme fem måltider, ca. 3.250-3.350 kcal. Ca. 230 kr. om ugen i varer mod ca. 340 kr. i den oprindelige (uden aftensmad derhjemme).
+// Billig udgave: fire faste måltider, ca. 3.250-3.350 kcal med 800 kcal egen aftensmad. Ca. 230 kr. om ugen i varer mod ca. 340 kr. i den oprindelige (uden aftensmad derhjemme).
 const BILLIG = {
   recipes: [
     ['b-grod', 'Havregrød med banan og peanutbutter', 1, { havre: 120, maelk: 200, banan: 120, peanut: 30 }, 'Kog havregryn med mælk og ca. 2,5 dl vand i 3-4 minutter.\nRør peanutbutter i, og top med banan.'],
@@ -64,7 +64,7 @@ const BILLIG = {
   ].map(([id, name, portions, items, steps]) => ({ id, name, portions, fav: false, steps, items: Object.entries(items).map(([food, g]) => ({ food, g })) })),
   week: [0, 1, 2, 3, 4, 5, 6].flatMap(wd => [
     ['Morgenmad', 'recipe', 'b-grod'], ['Frokost', 'recipe', wd < 3 ? 'b-pasta' : 'b-ris'], ['Mellemmåltid 1', 'recipe', 'b-mad'],
-    ['Aftensmad', 'food', 'hjemme'], ['Mellemmåltid 2', 'recipe', 'k-maelk'],
+    ['Mellemmåltid 2', 'recipe', 'k-maelk'],
   ].map(([slot, type, ref]) => ({ wd, slot, type, ref, amount: 1 }))),
   lists: [
     { name: 'Mandag', cost: 200, items: ['1 kg havregryn', '3 L sødmælk', '7 bananer', '1 rugbrød', '2 glas peanutbutter', '500 g røde linser', '1 kg pasta', '2 dåser hakkede tomater', '1 kg løg', 'Rapsolie', 'Proteinpulver (hvis du mangler)'] },
@@ -99,7 +99,7 @@ const KOSTPLAN = {
   // Ugedag 0 = mandag
   week: [0, 1, 2, 3, 4, 5, 6].flatMap(wd => [
     ['Morgenmad', 'recipe', 'k-morgen'], ['Frokost', 'recipe', wd < 3 ? 'k-pasta' : 'k-ris'], ['Mellemmåltid 1', 'recipe', 'k-toast'],
-    ['Aftensmad', 'food', 'hjemme'], ['Mellemmåltid 2', 'recipe', 'k-maelk'],
+    ['Mellemmåltid 2', 'recipe', 'k-maelk'],
   ].map(([slot, type, ref]) => ({ wd, slot, type, ref, amount: 1 }))),
   tasks: [[0, 'Handl ind', 'shop'], [3, 'Handl ind', 'shop'], [4, 'Tag lørdagens frokost op af fryseren'],
     [5, 'Tag søndagens frokost op af fryseren'], [6, 'Vej dig, og tag et billede', 'me']],
