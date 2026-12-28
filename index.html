@@ -5,13 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kostapp">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#16181a">
 <title>Kostapp</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="ikon-192.png">
 <link rel="apple-touch-icon" href="ikon-180.png">
 <link rel="preload" href="gabarito.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script>
+// Udseendet vælges, før siden tegnes, så den ikke blinker. Det hører til telefonen og er ikke med i sikkerhedskopien.
+const lightPhone = matchMedia('(prefers-color-scheme: light)');
+const themeNow = () => { try { return localStorage['kostapp.theme'] || 'dark'; } catch { return 'dark'; } };
+function applyTheme() {
+  const light = themeNow() === 'light' || themeNow() === 'auto' && lightPhone.matches;
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  document.querySelector('meta[name=theme-color]').content = light ? '#f3f4f1' : '#16181a';
+}
+applyTheme(); lightPhone.addEventListener('change', applyTheme); document.addEventListener('visibilitychange', applyTheme);
+</script>
 </head>
 <body data-tab="today">
 <main id="view"></main>

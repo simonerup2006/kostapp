@@ -621,7 +621,8 @@ function viewMe() {
 }
 function viewSettings() {
   const c = cooking(), row = (act, name, sub = '', extra = '') => `<div class="line"><button class="row ${extra}" data-act="${act}" data-v="goal"><span>${name}${sub ? `<small>${sub}</small>` : ''}</span></button></div>`;
-  return `<h2>Mad</h2><div class="list">${row('me-seg', 'Dagsmål', S.targets ? facts(S.targets) : 'Ikke sat endnu')}
+  return `<h2>Udseende</h2><div class="seg" role="group" aria-label="Udseende">${[['dark', 'Mørk'], ['light', 'Lys'], ['auto', 'Auto']].map(([v, n]) => `<button data-act="theme" data-v="${v}" aria-pressed="${themeNow() === v}">${n}</button>`).join('')}</div>${themeNow() === 'auto' ? '<p class="muted">Følger telefonens lyse og mørke udseende.</p>' : ''}
+    <h2>Mad</h2><div class="list">${row('me-seg', 'Dagsmål', S.targets ? facts(S.targets) : 'Ikke sat endnu')}
       ${row('cook-days', 'Maddage og alarm', c ? `${c.days.map(i => DAYS[i]).join(' og ')} kl. ${c.hour}` : 'Ingen valgt')}${row('notify', 'Notifikationer')}
       ${S.fixed && S.cheap !== 'on' ? row('cheap', 'Skift til den billige plan', 'Spar ca. 110 kr. om ugen') : ''}${S.fixed ? row('tasks', 'Faste gøremål') + row('stop-plan', 'Stop den faste madplan', '', 'danger') : row('use-plan', 'Brug kostplanen', 'Fem måltider om dagen, ca. 3.200 kcal')}</div>
     <h2>Sikkerhedskopi</h2><p class="muted">Alt ligger kun på denne telefon. ${S.lastBackup ? `Sidste kopi: ${nice(S.lastBackup, { day: 'numeric', month: 'long' }).toLowerCase()}.` : 'Du har ikke gemt en kopi endnu.'}</p>
@@ -887,6 +888,7 @@ const acts = {
     const [name, items] = SNACKS.find(([n]) => n === b.dataset.name), foods = new Map(foodPool().filter(o => o.type === 'food').map(o => [o.x.id, o.x]));
     copyLog([{ name, amount: 1, g: null, type: null, ref: null, ...sum(Object.entries(items).map(([id, g]) => foodAt(foods.get(id), g))) }], slotNow());
   },
+  theme: b => { localStorage['kostapp.theme'] = b.dataset.v; applyTheme(); render(); },
   focus: () => { focus = !focus; render(); scrollTo(0, 0); },
   cheap: () => { useCheap(); if (tab === 'me') { go('plan'); showDay(S.fixed.items[0].from); } },
   'cheap-no': () => { S.cheap = 'no'; commit(); toast('Du finder den under Udvikling → Indstillinger.'); },

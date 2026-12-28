@@ -1,9 +1,14 @@
 @font-face { font-family: Gabarito; src: url(gabarito.woff2) format('woff2'); font-weight: 400 900; font-display: swap; }
-/* Én mørk palet og én accentfarve til knapper, bjælker og det valgte. */
+/* En blød mørk og en lys palet med én accentfarve hver. Ingen ren sort eller hvid, så teksten ikke flimrer. */
 :root {
   color-scheme: dark;
-  --bg: #000; --card: #0f1412; --well: #1c2521; --line: #27332d;
-  --text: #fff; --muted: #b0beb7; --accent: #3dffb0; --on-accent: #00231a; --bad: #ff9d94;
+  --bg: #16181a; --card: #202325; --well: #2c3032; --line: #3a3f42;
+  --text: #e4e6eb; --muted: #aab0b3; --accent: #83c9a8; --on-accent: #12261d; --bad: #e9a49c;
+}
+:root[data-theme=light] {
+  color-scheme: light;
+  --bg: #f3f4f1; --card: #fcfcfa; --well: #e6eae6; --line: #d5dbd6;
+  --text: #262c2b; --muted: #56605c; --accent: #2c6f53; --on-accent: #fcfcfa; --bad: #a53d34;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 body { margin: 0; min-height: 100dvh; background: var(--bg); color: var(--text); font: 17px/1.4 system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; -webkit-text-size-adjust: 100%; }
@@ -77,10 +82,10 @@ textarea { min-height: 120px; resize: vertical; }
 #tabs button { flex: 1; max-width: 112px; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
 #tabs [aria-current] { color: var(--accent); }
 #tabs i { width: 52px; height: 32px; display: grid; place-items: center; border-radius: 16px; font-style: normal; font-size: 21px; }
-#tabs [aria-current] i { background: rgb(61 255 176 / .2); }
+#tabs [aria-current] i { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 dialog { width: 100%; max-width: 560px; max-height: 90dvh; margin: auto auto 0; padding: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--card); color: var(--text); overflow-y: auto; overscroll-behavior: contain; }
-dialog::backdrop { background: rgb(0 0 0 / .6); }
+dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog form { padding: 0 16px calc(20px + env(safe-area-inset-bottom)); }
 dialog header { position: sticky; top: 0; z-index: 1; background: var(--card); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; }
 dialog h2 { margin: 0; overflow-wrap: anywhere; }
@@ -220,3 +225,6 @@ ol { padding-left: 22px; } li { margin-bottom: 8px; }
 .hit svg { animation: pop .7s ease-out; } .sparks i { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--accent); opacity: 0; animation: spark 1.1s ease-out .15s; transform: rotate(var(--a)); }
 @keyframes pop { 40% { transform: scale(1.07); } }
 @keyframes spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(-120px); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-190px) scale(.3); } }
+/* Byt står på hver linje og skal ikke råbe op */
+.side[data-act=swap] { color: var(--muted); font-weight: 500; }
+.side[data-act=swap][aria-expanded=true] { color: var(--text); }
