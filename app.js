@@ -732,7 +732,7 @@ const libFree = () => LIBRARY.filter(f => !food(f.id));
 const extraRow = (f, act) => `<div class="line"><button type="button" class="row" data-act="adopt" data-then="${act}" data-type="food" data-id="${esc(f.id)}">${icon(f.name)}<span>${esc(f.name)}<small>Pr. 100 g: ${facts(f)}</small></span></button></div>`;
 /** Søgefelt og liste. Egne madvarer vises altid, resten kommer frem, når man søger. */
 const finder = (act, rows, top = '') => `<div class="finder" data-act-name="${act}"><input class="search" type="search" aria-label="Søg" placeholder="Søg efter mad, mærke eller stregkode" autocomplete="off" enterkeyhint="search">${top}
-    <p class="muted hint">Søg for at finde mere end ${Math.floor(LIBRARY.length / 10) * 10} andre madvarer og rigtige varer på nettet.</p><div class="list own">${rows}</div><div class="more"></div></div>`;
+    <p class="muted hint">Søg i ${libFree().length} andre madvarer og i rigtige varer på nettet.</p><div class="list own">${rows}</div><div class="more"></div></div>`;
 function search(box) {
   const q = $('.search', box).value.trim().toLowerCase(), words = q.split(/\s+/), hit = n => words.every(w => n.toLowerCase().includes(w));
   let own = 0;
