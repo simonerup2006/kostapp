@@ -514,7 +514,9 @@ function basket() {
 }
 /** Holder tal og enhed sammen, så "200 g" ikke deles over to linjer. Kun visning; navnet i dine data er uændret. */
 const unbroken = name => esc(name).replace(/(\d) (?=(?:g|kg|l|ml|dl)\b)/gi, '$1&nbsp;');
-const shopNote = i => [shopInfo(i).text, lastPrice(i) !== undefined && !buyOf(i) ? `sidst ${money(lastPrice(i))}` : ''].filter(Boolean).join(' · ');
+/** Er prisen så lav, at den nok er tastet forkert eller kun gælder ét stk.? Varer hentet fra planen måles mod appens cirkapris. Ændrer ikke noget. */
+const tooLow = (i, kr) => kr > 0 && kr < (LOW_PRICE[i.name.toLowerCase()] ?? shopInfo(i).cost * .35);
+const shopNote = i => { const b = buyOf(i), kr = b ? b.kr : lastPrice(i); return [shopInfo(i).text, kr !== undefined && !b ? `sidst ${money(kr)}` : '', kr !== undefined && tooLow(i, kr) ? 'lav pris, tjek evt.' : ''].filter(Boolean).join(' · '); };
 const listNote = l => { const p = l.items.map(name => S.prices[name.toLowerCase()]); return p.every(x => x !== undefined) ? `sidst ${money(Math.round(p.reduce((a, b) => a + b, 0) * 100) / 100)}` : `${l.items.length} varer`; };
 function viewShop() {
   const items = [...S.shop].sort((a, b) => a.done - b.done);
@@ -524,7 +526,7 @@ function viewShop() {
     <div id="budget">${budgetCard()}</div>
     ${S.lists.length ? `<div class="two" style="margin-bottom:14px">${S.lists.map((l, i) => `<button class="btn alt" style="margin:0" data-act="shop-list" data-i="${i}">${esc(l.name)}s liste<br><small>${listNote(l)}</small></button>`).join('')}</div>` : ''}
     <form class="adder" id="shop-add"><input name="name" aria-label="Ny vare" placeholder="Tilføj en vare" autocomplete="off" enterkeyhint="done"><button class="btn alt">Tilføj</button></form>
-    <div class="list">${items.length ? items.map(i => `<div class="line ${i.done ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${!!i.done}" data-act="shop-tick" data-id="${esc(i.id)}"><span class="tick">${i.done ? '✓' : ''}</span><span><span class="label">${unbroken(i.name)}</span><small>${shopNote(i)}</small></span></button><label class="price"><input inputmode="decimal" enterkeyhint="done" autocomplete="off" data-price="${esc(i.id)}" value="${buyOf(i) ? String(buyOf(i).kr).replace('.', ',') : ''}" placeholder="Pris" aria-label="Pris på ${esc(i.name)} i kroner"></label><button class="side off" data-act="shop-del" data-id="${esc(i.id)}" aria-label="Slet ${esc(i.name)}">×</button></div>`).join('') : '<p class="empty">Listen er tom. Planlæg nogle måltider, og hent varerne herfra.</p>'}</div>`;
+    <div class="list">${items.length ? items.map(i => `<div class="line ${i.done ? 'done' : ''}"><button class="row check" role="checkbox" aria-checked="${!!i.done}" data-act="shop-tick" data-id="${esc(i.id)}"><span class="tick">${i.done ? '✓' : ''}</span><span><span class="label">${unbroken(i.name)}</span><small class="shop-note">${shopNote(i)}</small></span></button><label class="price"><input inputmode="decimal" enterkeyhint="done" autocomplete="off" data-price="${esc(i.id)}" value="${buyOf(i) ? String(buyOf(i).kr).replace('.', ',') : ''}" placeholder="Pris" aria-label="Pris på ${esc(i.name)} i kroner"></label><button class="side off" data-act="shop-del" data-id="${esc(i.id)}" aria-label="Slet ${esc(i.name)}">×</button></div>`).join('') : '<p class="empty">Listen er tom. Planlæg nogle måltider, og hent varerne herfra.</p>'}</div>`;
 }
 
 function viewFood() {
@@ -1185,6 +1187,7 @@ document.addEventListener('keydown', ev => {
   if (svg) { ev.preventDefault(); pointAt(svg, charts[svg.dataset.chart].at + step); }
 });
 document.addEventListener('change', async ev => {
+  if (ev.target.dataset.price) { const i = S.shop.find(i => i.id === ev.target.dataset.price); if (i) $('.shop-note', ev.target.closest('.line')).textContent = shopNote(i); } // først når man er færdig med at taste
   if (ev.target.matches('.slider')) commit();
   if (ev.target.id === 'slot-now') { logSlot = ev.target.value; render(); }
   if (ev.target.id === 'spread') { S.spread = ev.target.checked; commit(); }

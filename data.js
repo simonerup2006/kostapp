@@ -71,6 +71,11 @@ const BILLIG = {
     { name: 'Torsdag', cost: 60, items: ['2 L sødmælk', '1 kg ris', '1 dåse kidneybønner', '2 dåser hakkede tomater'] },
   ],
 };
+// Billigste troværdige pris i kr. for hele varen på de faste lister. Bruges kun til en lille note, aldrig i en udregning.
+const LOW_PRICE = {
+  '30 æg': 30, '1 toastbrød': 7, '1 rugbrød': 9, '2 rugbrød': 18, '2 l sødmælk': 16, '3 l sødmælk': 24, '500 g hakket grisekød (eller 200 g ekstra røde linser)': 8, '1 kg havregryn': 7, '1 kg pasta': 6, '1 kg ris': 8, '1 kg løg': 5, '7 bananer': 8, 'bananer': 5,
+  '500 g røde linser': 7, '2 glas tomatsovs': 14, '2 glas peanutbutter': 24, '2 dåser hakkede tomater': 7, '1 dåse kidneybønner': 4, '1 dåse bønner': 4, 'smør': 9, 'ost': 12, 'nutella': 14, 'nødder': 10, 'peanutbutter': 12, 'proteinpulver': 60, 'proteinpulver (hvis du mangler)': 60, 'rapsolie': 12, 'havregryn': 5, 'røde linser': 6, 'ris': 6, 'løg': 4,
+};
 // Snacks til forslag på I dag: [navn, { madvare: gram }]
 const SNACKS = [
   ['Skyr med banan', { skyr: 250, banan: 120 }], ['2 kogte æg', { aeg: 110 }], ['Rugbrød med 2 æg', { rugbrod: 100, aeg: 110 }], ['Rugbrød med tun', { rugbrod: 100, tun: 120 }],
