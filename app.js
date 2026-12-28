@@ -138,9 +138,9 @@ const portions = n => `${nf(n, 1)} ${n === 1 ? 'portion' : 'portioner'}`;
 function cookCard(d) {
   const c = cooking(); if (!c) return '';
   const day = s => nice(s, { weekday: 'long' }).toLowerCase(), next = nextCook(d);
-  if (!isCookDay(d)) return next && between(d, next) === 1 ? `<section class="card"><h3>I morgen er det maddag</h3><p class="muted" style="margin:4px 0 0">${nice(next)} kl. ${c.hour}. ${toCook(next).map(o => `${esc(o.x.name)}, ${portions(o.portions)}`).join('. ')}</p></section>` : '';
+  if (!isCookDay(d)) return next && between(d, next) === 1 ? `<section class="card"><h3>I morgen skal du lave mad</h3><p class="muted" style="margin:4px 0 0">${nice(next)} kl. ${c.hour}. ${toCook(next).map(o => `${esc(o.x.name)}, ${portions(o.portions)}`).join('. ')}</p></section>` : '';
   const list = toCook(d), on = (S.taskDone[d] || []).includes('cook');
-  return `<section class="card"><h3>${on ? 'Maden er lavet' : `Maddag kl. ${c.hour}`}</h3><p class="muted" style="margin:4px 0 8px">${next ? `Maden skal række til ${day(next)}.` : ''}</p>
+  return `<section class="card"><h3>${on ? 'Maden er lavet' : `Madlavning kl. ${c.hour}`}</h3><p class="muted" style="margin:4px 0 8px">${next ? `Maden skal række til ${day(next)}.` : ''}</p>
     ${on ? '' : list.length ? list.map(o => `<div class="cook">${icon(o.x.name)}<span><b>${esc(o.x.name)}</b><small>${portions(o.portions)}${o.freeze ? `, frys ${nf(o.freeze, 1)} af dem` : ''}</small></span><button class="quiet" data-act="show-recipe" data-id="${esc(o.x.id)}">Opskrift</button></div>`).join('') : '<p>Der er ingen retter til flere dage på planen.</p>'}
     <button class="btn ${on ? 'alt' : ''}" data-act="task" data-id="cook">${on ? 'Fortryd' : 'Jeg har lavet maden'}</button></section>`;
 }
@@ -662,7 +662,7 @@ function viewSettings() {
   const c = cooking(), row = (act, name, sub = '', extra = '') => `<div class="line"><button class="row ${extra || 'nav'}" data-act="${act}" data-v="goal"><span>${name}${sub ? `<small>${sub}</small>` : ''}</span></button></div>`;
   return `<h2>Udseende</h2><div class="seg" role="group" aria-label="Udseende">${[['dark', 'Mørk'], ['light', 'Lys'], ['auto', 'Auto']].map(([v, n]) => `<button data-act="theme" data-v="${v}" aria-pressed="${themeNow() === v}">${n}</button>`).join('')}</div>${themeNow() === 'auto' ? '<p class="muted">Følger telefonens lyse og mørke udseende.</p>' : ''}
     <h2>Mad</h2><div class="list">${row('me-seg', 'Dagsmål', S.targets ? facts(S.targets) : 'Ikke sat endnu')}
-      ${row('cook-days', 'Maddage og alarm', c ? `${c.days.map(i => DAYS[i]).join(' og ')} kl. ${c.hour}` : 'Ingen valgt')}${row('notify', 'Notifikationer')}
+      ${row('cook-days', 'Madlavning og alarm', c ? `${c.days.map(i => DAYS[i]).join(' og ')} kl. ${c.hour}` : 'Ingen valgt')}${row('notify', 'Notifikationer')}
       ${S.fixed && S.cheap !== 'on' ? row('cheap', 'Skift til den billige plan', 'Spar ca. 110 kr. om ugen') : ''}${S.fixed ? row('tasks', 'Faste gøremål') + row('stop-plan', 'Stop den faste madplan', '', 'danger') : row('use-plan', 'Brug kostplanen', 'Faste måltider, og du vælger selv aftensmaden')}</div>
     <h2>Sikkerhedskopi</h2><p class="muted">Alt ligger kun på denne telefon. ${S.lastBackup ? `Sidste kopi: ${nice(S.lastBackup, { day: 'numeric', month: 'long' }).toLowerCase()}.` : 'Du har ikke gemt en kopi endnu.'}</p>
     <div class="list">${row('export', 'Gem en kopi')}${row('import', 'Hent en kopi ind')}</div><input type="file" id="file" accept=".json,application/json" hidden>`;
@@ -1018,7 +1018,7 @@ const acts = {
     <p>Bagefter kører du genvejen og trykker på <b>Indsæt dagens skridt</b> her i appen. Tjek første gang, at tallet passer med Sundhed.</p>`),
   'cook-days': () => {
     const c = cooking() || { days: [], hour: 16 };
-    open('Maddage', `<div class="field">Dage<div class="chips">${DAYS.map((n, i) => `<label><input type="checkbox" name="wd" value="${i}" ${c.days.includes(i) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
+    open('Dage til madlavning', `<div class="field">Dage<div class="chips">${DAYS.map((n, i) => `<label><input type="checkbox" name="wd" value="${i}" ${c.days.includes(i) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>
       <label>Tidspunkt<select name="hour">${Array.from({ length: 14 }, (_, i) => opt(i + 8, `Kl. ${i + 8}`, c.hour)).join('')}</select></label><button class="btn">Gem</button>`, fd => {
       const days = fd.getAll('wd').map(Number);
       if (!days.length) throw new Bad('Vælg mindst én dag.');
@@ -1033,7 +1033,7 @@ const acts = {
   notify: () => {
     const c = cooking(), usual = !c || (c.days.join() === '0,3' && c.hour === 16);
     if (!('PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator)) return open('Notifikationer', '<p>Åbn Kostapp fra ikonet på hjemmeskærmen. Virker det stadig ikke, så opdatér din iPhone til iOS 16.4 eller nyere.</p>');
-    open('Notifikationer', `<p>Du får en besked på låseskærmen mandag og torsdag kl. 15.45.</p>${usual ? '' : '<p>Dine maddage i appen er anderledes. Tidspunktet for beskeden skal ændres i koden på GitHub.</p>'}<button type="button" class="btn" data-act="notify-on">Slå notifikationer til</button>`);
+    open('Notifikationer', `<p>Du får en besked på låseskærmen mandag og torsdag kl. 15.45.</p>${usual ? '' : '<p>Dine dage til madlavning er anderledes i appen. Tidspunktet for beskeden skal ændres i koden på GitHub.</p>'}<button type="button" class="btn" data-act="notify-on">Slå notifikationer til</button>`);
   },
   'notify-on': async b => {
     try {

@@ -21,7 +21,7 @@ async function main() {
   try { code = JSON.parse(Buffer.from(process.env.MADDAG_KODE.trim(), 'base64').toString()); } catch { throw new Error('MADDAG_KODE kan ikke læses. Kopiér koden fra appen igen.'); }
   console.log(`Venter ${minutes} minutter.`);
   await new Promise(ok => setTimeout(ok, minutes * 60000));
-  const text = process.env.CRON ? { title: 'Maddag kl. 16 👨‍🍳', body: 'Tryk for at se, hvad du skal lave.' } : { title: 'Det virker 🎉', body: 'Kostapp kan nu sende dig beskeder på maddage.' };
+  const text = process.env.CRON ? { title: 'Madlavning kl. 16 👨‍🍳', body: 'Tryk for at se, hvad du skal lave.' } : { title: 'Det virker 🎉', body: 'Kostapp kan nu sende dig beskeder, når du skal lave mad.' };
   try {
     await webpush.sendNotification(code.sub, JSON.stringify(text), { TTL: 4 * 3600, urgency: 'high', vapidDetails: { subject: 'https://simonerup2006.github.io/kostapp/', publicKey: code.pub, privateKey: code.priv } });
   } catch (e) {
