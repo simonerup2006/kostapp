@@ -21,7 +21,7 @@ const nice = (s, o = { weekday: 'long', day: 'numeric', month: 'short' }) => {
 };
 
 /* ---------- Data ---------- */
-const fresh = () => ({ v: 1, foods: structuredClone(START_FOODS), recipes: structuredClone(START_RECIPES), log: {}, plan: {}, shop: [], profile: null, targets: null, weights: {}, lastBackup: null, snooze: null, fixed: null, lists: [], taskDone: {}, planSeen: false, cook: null, steps: {}, stepGoal: 8000, money: { budget: null, per: 'week', items: [] }, spread: true, cheap: null, daily: {}, prices: {}, ownDinner: true });
+const fresh = () => ({ v: 1, foods: structuredClone(START_FOODS), recipes: structuredClone(START_RECIPES), log: {}, plan: {}, shop: [], profile: null, targets: null, weights: {}, lastBackup: null, snooze: null, fixed: null, lists: [], taskDone: {}, planSeen: false, cook: null, steps: {}, stepGoal: 8000, money: { budget: null, per: 'week', items: [] }, spread: true, cheap: null, daily: {}, prices: {}, ownDinner: true, runs: [], runGoal: null });
 const valid = s => s && s.v === 1 && Array.isArray(s.foods) && Array.isArray(s.recipes) && Array.isArray(s.shop)
   && s.log && typeof s.log === 'object' && s.plan && typeof s.plan === 'object';
 /** Tilføjer felter, som ældre data og kopier mangler. */
@@ -32,6 +32,7 @@ function upgrade(s) {
   s.steps = Object.fromEntries(Object.entries(s.steps && typeof s.steps === 'object' ? s.steps : {}).filter(([d, n]) => /^\d{4}-\d\d-\d\d$/.test(d) && n >= 0 && n <= 200000));
   if (!(s.stepGoal > 0)) s.stepGoal = 8000;
   for (const t of s.fixed?.tasks || []) if (/^Handl ind, og lav frokost til \d dage$/.test(t.text)) t.text = 'Handl ind';
+  s.runs = (Array.isArray(s.runs) ? s.runs : []).filter(o => o && o.id && /^\d{4}-\d\d-\d\d$/.test(o.d) && o.km > 0 && o.sec > 0); s.runGoal = s.runGoal > 0 ? s.runGoal : null;
   s.spread ??= true; s.cheap ??= null; s.daily ??= {}; s.prices ??= {};
   // Aftensmaden vælger man selv. Den faste "Aftensmad derhjemme" fjernes én gang fra i dag og frem, men ikke hvis den er spist.
   if (!s.ownDinner) {
@@ -602,7 +603,7 @@ function weekChart(key, ws, u, label, steps, goal = S.targets?.[key]) {
   const ts = ticks(0, Math.max(goal || 0, ...ws.map(w => w[key] || 0)) * 1.02 || 1, steps), y = v => BOT - v / ts.at(-1) * (BOT - TOP);
   const xs = ws.map((_, i) => LEFT + slot * (i + .5));
   const bar = (i, c) => { const v = ws[i][key]; if (!v) return ''; const W = Math.min(18, slot - 3), t = y(v), h = BOT - t, r = Math.min(4, h), a = xs[i] - W / 2; return `<path class="${c}" d="M${a} ${BOT}V${t + r}q0 ${-r} ${r} ${-r}h${W - 2 * r}q${r} 0 ${r} ${r}V${BOT}z"/>`; };
-  charts[key] = { xs, at: ws.at(-1).one ? ws.length - 1 : ws.findLastIndex(w => w.n), read: i => ws[i].n ? `<strong>${nf(ws[i][key])} ${u}</strong> ${ws[i].name || `uge ${ws[i].no}`}${ws[i].one ? '' : `, ${ws[i].n} ${ws[i].n === 1 ? 'dag' : 'dage'}`}` : `${ws[i].name || `Uge ${ws[i].no}`}: intet registreret`, mark: i => bar(i, 'bar') };
+  charts[key] = { xs, at: ws.at(-1).one ? ws.length - 1 : ws.findLastIndex(w => w.n), read: i => ws[i].n ? `<strong>${nf(ws[i][key], ws[i].dec)} ${u}</strong> ${ws[i].name || `uge ${ws[i].no}`}${ws[i].one ? '' : `, ${ws[i].n} ${ws[i].n === 1 ? 'dag' : 'dage'}`}` : `${ws[i].name || `Uge ${ws[i].no}`}: intet registreret`, mark: i => bar(i, 'bar') };
   return `<div>${chart(key, label, `${grid(ts, y, right)}${ws.map((w, i) => bar(i, 'bar dim') + `<text x="${xs[i]}" y="${CH - 6}" text-anchor="middle">${w.label || w.no}</text>`).join('')}
     ${goal ? `<line class="goal" x1="${LEFT}" x2="${right}" y1="${y(goal)}" y2="${y(goal)}"/><text x="${right + 6}" y="${y(goal) - 2}">Mål</text><text x="${right + 6}" y="${y(goal) + 12}">${goal >= 10000 ? `${nf(goal / 1000, 1)}k` : nf(goal)}</text>` : ''}`)}</div>`;
 }
@@ -657,11 +658,41 @@ function viewTrend() {
     <p class="muted">Kun dage, hvor du har registreret mad, tæller med. Dagen i dag kommer med i morgen.</p>` : '<section class="card"><h3>Kalorier og protein</h3><p class="muted" style="margin:4px 0 0">Dit gennemsnit uge for uge kommer her, når du har registreret mad i mindst en hel dag.</p></section>'}`;
 }
 
+/* ---------- Løb ---------- */
+const clock = sec => { const n = Math.round(sec), h = Math.floor(n / 3600), m = Math.floor(n / 60) % 60, two = v => String(v).padStart(2, '0'); return `${h ? `${h}:${two(m)}` : m}:${two(n % 60)}`; };
+const paceOf = o => o.sec / o.km; // sekunder pr. km
+const runSum = l => l.length ? { n: l.length, km: l.reduce((a, o) => a + o.km, 0), sec: l.reduce((a, o) => a + o.sec, 0) } : { n: 0, km: 0, sec: 0 };
+const runsIn = (from, to) => runSum(S.runs.filter(o => o.d >= from && o.d <= to));
+function runWeeks() {
+  const now = monday(today()), ws = weeks();
+  return ws.map((w, i) => { const from = addDays(now, (i - 7) * 7), t = runsIn(from, addDays(from, 6)); return { no: w.no, n: t.n, runKm: t.n ? t.km : null, dec: 1, one: true, name: `uge ${w.no}, ${t.n} løb` }; });
+}
+/** Sammenligner de sidste 4 uger med de 4 uger før. */
+function runProgress() {
+  const t = today(), a = runsIn(addDays(t, -27), t), b = runsIn(addDays(t, -55), addDays(t, -28));
+  if (!a.n || !b.n) return 'Når du har løbet i mere end fire uger, kan du se din fremgang her.';
+  const km = a.km - b.km, sec = Math.round(paceOf(b) - paceOf(a));
+  return `De sidste 4 uger har du løbet ${nf(a.km, 1)} km. Det er ${Math.abs(km) < .05 ? 'det samme som' : `${nf(Math.abs(km), 1)} km ${km > 0 ? 'mere' : 'mindre'} end`} de 4 uger før. Dit tempo er ${sec ? `${Math.abs(sec)} sek. ${sec > 0 ? 'hurtigere' : 'langsommere'} pr. km` : 'det samme'}.`;
+}
+let runRows = 10;
+function viewRun() {
+  const t = today(), week = runsIn(monday(t), t), goal = S.runGoal, kg = weighIns().at(-1)?.kg, ws = runWeeks(), list = [...S.runs].reverse().sort((a, b) => b.d.localeCompare(a.d));
+  const top = (l, f) => l.reduce((a, o) => a && f(a) >= f(o) ? a : o, null), far = top(list, o => o.km), fast = top(list.filter(o => o.km >= 1), o => -paceOf(o));
+  const box = (v, l, o) => `<div><strong>${v}</strong><small>${l}${o ? `, ${nice(o.d, { day: 'numeric', month: 'short' })}` : ''}</small></div>`;
+  charts = {};
+  return `<section class="card"><p class="big"><strong>${nf(week.km, 1)}</strong> ${goal ? `af ${nf(goal, 1)} ` : ''}km denne uge</p>${goal ? `<div class="bar"><i style="width:${Math.min(100, week.km / goal * 100)}%"></i></div>` : ''}
+      ${week.n && kg ? `<p class="muted" style="margin:8px 0 12px">Ugens løb har brugt ca. ${nf(Math.round(week.km * kg / 10) * 10)} kcal. Dit dagsmål er ikke ændret, så spis lidt ekstra, hvis du vil tage på.</p>` : ''}
+      <button class="btn" style="margin-top:12px" data-act="run">Tilføj løb</button><button class="quiet" style="padding:0" data-act="run-goal">${goal ? 'Ret ugemål' : 'Sæt et ugemål'}</button></section>
+    ${list.length ? `<section class="card"><h3>Fremgang</h3><p class="muted" style="margin:4px 0 0">${runProgress()}</p></section>
+    <section class="card facts">${box(`${nf(far.km, 1)} km`, 'længste løb', far)}${fast ? box(clock(paceOf(fast)), 'bedste tempo pr. km', fast) : ''}${box(nf(list.length), 'løb i alt')}</section>` : ''}
+    ${ws.some(w => w.n) ? `<section class="card"><h3>Uge for uge</h3><p class="muted">Kilometer i alt</p>${weekChart('runKm', ws, 'km', 'Kilometer løbet, uge for uge', [1, 2, 5, 10, 20, 50, 100], goal)}</section>` : ''}
+    ${list.length ? `<h2>Dine løb</h2><div class="list">${list.slice(0, runRows).map(o => `<div class="line"><button class="row" data-act="run" data-id="${esc(o.id)}"><span>${nf(o.km, 2)} km<small>${nice(o.d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</small></span><span class="num">${clock(o.sec)}<small>${clock(paceOf(o))} pr. km</small></span></button></div>`).join('')}</div>${list.length > runRows ? '<button class="btn alt" data-act="runs-more">Vis flere løb</button>' : ''}` : ''}`;
+}
 function viewMe() {
   if (meSeg === 'set' || meSeg === 'goal') return `<header class="hero"><div class="head"><h1>${meSeg === 'set' ? 'Indstillinger' : 'Dagsmål'}</h1><button class="quiet" data-act="me-seg" data-v="${meSeg === 'set' ? 'trend' : 'set'}">Tilbage</button></div></header>${meSeg === 'set' ? viewSettings() : viewGoal()}`;
   return `<header class="hero"><div class="head"><h1>Udvikling</h1><button class="quiet" data-act="me-seg" data-v="set">Indstillinger</button></div>
-    <div class="seg">${[['trend', 'Vægt'], ['steps', 'Skridt'], ['photo', 'Billeder']].map(([v, n]) => `<button data-act="me-seg" data-v="${v}" aria-pressed="${meSeg === v}">${n}</button>`).join('')}</div></header>
-    ${{ trend: viewTrend, steps: viewSteps, photo: viewPhotos }[meSeg]()}`;
+    <div class="seg">${[['trend', 'Vægt'], ['run', 'Løb'], ['steps', 'Skridt'], ['photo', 'Billeder']].map(([v, n]) => `<button data-act="me-seg" data-v="${v}" aria-pressed="${meSeg === v}">${n}</button>`).join('')}</div></header>
+    ${{ trend: viewTrend, run: viewRun, steps: viewSteps, photo: viewPhotos }[meSeg]()}`;
 }
 function viewSettings() {
   const c = cooking(), row = (act, name, sub = '', extra = '') => `<div class="line"><button class="row ${extra || 'nav'}" data-act="${act}" data-v="goal"><span>${name}${sub ? `<small>${sub}</small>` : ''}</span></button></div>`;
@@ -993,6 +1024,19 @@ const acts = {
   tasks: () => open('Faste gøremål', `<div class="list">${[...S.fixed.tasks].sort((a, b) => a.wd - b.wd).map(t => `<div class="line"><div class="row"><span>${esc(t.text)}<small>Hver ${nice(addDays(monday(today()), t.wd), { weekday: 'long' }).toLowerCase()}</small></span></div><button type="button" class="side off" data-act="task-del" data-id="${esc(t.id)}" aria-label="Slet ${esc(t.text)}">×</button></div>`).join('')}</div>
     <h3 style="margin:18px 0 12px">Nyt gøremål</h3>${field('text', 'Hvad skal du?', '', '')}<label>Ugedag<select name="wd">${DAYS.map((_, i) => opt(i, nice(addDays(monday(today()), i), { weekday: 'long' }))).join('')}</select></label><button class="btn">Tilføj</button>`,
     fd => { S.fixed.tasks.push({ id: uid(), wd: +fd.get('wd'), text: text(fd, 'text', 'Teksten'), go: null, from: today() }); }),
+  run: b => {
+    const old = S.runs.find(o => o.id === b.dataset.id);
+    open(old ? 'Ret løb' : 'Tilføj løb', `${field('km', 'Hvor langt? (km)', old?.km ?? '')}<div class="two">${field('min', 'Minutter', old ? Math.floor(old.sec / 60) : '', 'inputmode="numeric"')}${field('sec', 'Sekunder', old ? old.sec % 60 : '', 'inputmode="numeric" placeholder="0"')}</div><label>Dag<input type="date" name="d" value="${old?.d || today()}" max="${today()}"></label><button class="btn">Gem</button>${old ? `<button type="button" class="quiet danger" data-act="run-del" data-id="${esc(old.id)}">Slet løb</button>` : ''}`, fd => {
+      const km = need(fd, 'km', 'Kilometer', .1, 200), min = need(fd, 'min', 'Minutter', 0, 2000), s = String(fd.get('sec')).trim() ? need(fd, 'sec', 'Sekunder', 0, 59) : 0, sec = Math.round(min * 60 + s), d = String(fd.get('d'));
+      if (!/^\d{4}-\d\d-\d\d$/.test(d) || d > today()) throw new Bad('Vælg en dag, der ikke ligger i fremtiden.');
+      if (sec / km < 120 || sec / km > 1800) throw new Bad('Tjek distance og tid. Tempoet skal være mellem 2 og 30 minutter pr. km.');
+      if (old) Object.assign(old, { km, sec, d }); else S.runs.push({ id: uid(), d, km, sec });
+      toast(`${nf(km, 2)} km er gemt, ${clock(sec / km)} pr. km`);
+    });
+  },
+  'run-del': b => { const o = S.runs.find(o => o.id === b.dataset.id); S.runs = S.runs.filter(x => x !== o); close(); commit(); toast('Løbet er slettet', () => { S.runs.push(o); commit(); }); },
+  'run-goal': () => open('Ugemål', `${field('km', 'Kilometer pr. uge', S.runGoal ?? '')}<button class="btn">Gem</button><p class="muted" style="margin-top:10px">Lad feltet være tomt, hvis du ikke vil have et mål.</p>`, fd => { S.runGoal = String(fd.get('km')).trim() ? need(fd, 'km', 'Ugemålet', 1, 300) : null; }),
+  'runs-more': () => { runRows += 20; render(); },
   'steps-edit': b => {
     const from = b.dataset.day;
     open('Skridt', `<label>Dag<input type="date" name="day" value="${from}" max="${today()}"></label>${field('steps', 'Antal skridt', S.steps[from] ?? '', 'inputmode="numeric"')}${field('goal', 'Dagligt mål', S.stepGoal, 'inputmode="numeric"')}<button class="btn">Gem</button>`, fd => {
@@ -1136,7 +1180,7 @@ const acts = {
   snooze: () => { S.snooze = today(); commit(); },
   goal: () => { go('me'); meSeg = 'goal'; render(); },
   meals: () => { const d = day; go('plan'); day = d; render(); },
-  'me-seg': b => { meSeg = b.dataset.v; stepRows = 14; render(); scrollTo(0, 0); },
+  'me-seg': b => { meSeg = b.dataset.v; stepRows = 14; runRows = 10; render(); scrollTo(0, 0); },
   weight: b => {
     const d = b.dataset.day;
     open(nice(d), `${field('kg', 'Vægt (kg)', S.weights[d])}<button class="btn">Gem</button><button type="button" class="quiet danger" data-act="weight-del" data-day="${d}">Slet vejning</button>`, fd => { S.weights[d] = need(fd, 'kg', 'Vægt', 30, 300); });
