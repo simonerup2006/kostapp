@@ -251,3 +251,5 @@ ol { padding-left: 22px; } li { margin-bottom: 8px; }
 /* Lange varenavne bryder i deres egen spalte, så pris og kryds altid er på samme plads */
 .check:has(+ .price) { padding-right: 10px; } .check .label { line-height: 1.3; overflow-wrap: break-word; text-wrap: pretty; }
 @media (max-width: 359px) { .seg button { font-size: 14px; } }
+.six.three { grid-template-columns: repeat(3, 1fr); } .plan-week { min-height: 36px; margin-top: 6px; } .plan-week b { font-size: 15px; }
+#tabs button { min-width: 0; } @media (max-width: 359px) { #tabs button { font-size: 10.5px; } }

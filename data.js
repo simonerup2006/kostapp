@@ -71,6 +71,8 @@ const BILLIG = {
     { name: 'Torsdag', cost: 60, items: ['2 L sødmælk', '1 kg ris', '1 dåse kidneybønner', '2 dåser hakkede tomater'] },
   ],
 };
+// Løbeplan: minutter for tur 1, 2 og 3 i hver uge. Uge 1 starter på datoen.
+const RUN_PLAN = { start: '2027-01-04', weeks: [[20, 20, 20], [20, 25, 25], [25, 25, 30], [30, 30, 30]] };
 // Billigste troværdige pris i kr. for hele varen på de faste lister. Bruges kun til en lille note, aldrig i en udregning.
 const LOW_PRICE = {
   '30 æg': 30, '1 toastbrød': 7, '1 rugbrød': 9, '2 rugbrød': 18, '2 l sødmælk': 16, '3 l sødmælk': 24, '500 g hakket grisekød (eller 200 g ekstra røde linser)': 8, '1 kg havregryn': 7, '1 kg pasta': 6, '1 kg ris': 8, '1 kg løg': 5, '7 bananer': 8, 'bananer': 5,
